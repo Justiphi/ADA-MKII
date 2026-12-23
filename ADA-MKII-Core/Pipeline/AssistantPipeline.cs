@@ -15,6 +15,7 @@ namespace ADA_MKII_Core.Pipeline;
 /// </summary>
 public sealed class AssistantPipeline(
     ILlmProvider llm,
+    ILlmProviderCatalog providers,
     IConversationStore conversations,
     ISettingsStore settings,
     IUsageStore usage,
@@ -58,7 +59,6 @@ public sealed class AssistantPipeline(
         // a tool has to resolve - hangs off the caller's zone.
         turn.SetZone(request.TimeZoneId);
 
-        var model = await ResolveAsync(SettingKeys.Model, _defaults.Model, cancellationToken);
         var systemPrompt = await ResolveAsync(SettingKeys.SystemPrompt, _defaults.SystemPrompt, cancellationToken);
         var temperature = await ResolveDoubleAsync(SettingKeys.Temperature, _defaults.Temperature, cancellationToken);
         var maxTokens = await ResolveIntAsync(SettingKeys.MaxTokensPerTurn, _defaults.MaxOutputTokens, cancellationToken);
@@ -66,6 +66,38 @@ public sealed class AssistantPipeline(
         var budget = await ResolveLongAsync(SettingKeys.MonthlyTokenBudget, _defaults.MonthlyTokenBudget, cancellationToken);
         var endpoint = await ResolveEndpointAsync(cancellationToken);
         var toolsEnabled = await ResolveBoolAsync(SettingKeys.ToolsEnabled, true, cancellationToken);
+
+        // A provider the operator has since removed is refused rather than quietly
+        // replaced: falling back would send this conversation to a company the
+        // user did not choose.
+        var chosen = await ResolveAsync(SettingKeys.Provider, string.Empty, cancellationToken);
+        LlmProviderDto? provider = null;
+
+        if (chosen.Length > 0)
+        {
+            var offered = await providers.ListAsync(cancellationToken);
+            provider = offered.FirstOrDefault(p => string.Equals(p.Name, chosen, StringComparison.OrdinalIgnoreCase));
+
+            if (provider is null)
+            {
+                yield return ChatStreamEvent.Failed(
+                    $"The AI provider '{chosen}' is no longer set up on this server. Choose another in Settings.");
+                yield break;
+            }
+        }
+
+        // The server's own default model only means something to its own default
+        // backend, so it is not offered to a named provider.
+        var model = await ResolveAsync(
+            SettingKeys.Model,
+            provider is null ? _defaults.Model : provider.DefaultModel ?? string.Empty,
+            cancellationToken);
+
+        if (model.Length == 0)
+        {
+            yield return ChatStreamEvent.Failed($"Choose a model for {provider?.Name} in Settings.");
+            yield break;
+        }
 
         // Spend guard first: refusing before the model call is the only way it
         // actually saves money.
@@ -116,7 +148,8 @@ public sealed class AssistantPipeline(
         {
             var llmRequest = new LlmRequest(model, history, maxTokens, temperature)
             {
-                Endpoint = endpoint,
+                Endpoint = provider is null ? endpoint : null,
+                Provider = provider?.Name,
 
                 // Stop offering tools on the final iteration, which forces the
                 // model to produce prose rather than asking for a call that
@@ -188,7 +221,7 @@ public sealed class AssistantPipeline(
             new AppendMessageRequest(ChatRole.Assistant, text, finalUsage.TokensIn, finalUsage.TokensOut),
             cancellationToken);
 
-        CoreLog.TurnComplete(logger, llm.Name, model, finalUsage.TokensIn, finalUsage.TokensOut, history.Count);
+        CoreLog.TurnComplete(logger, provider?.Name ?? llm.Name, model, finalUsage.TokensIn, finalUsage.TokensOut, history.Count);
 
         yield return ChatStreamEvent.Done(conversation.Id, saved?.Id ?? Guid.Empty, finalUsage);
     }

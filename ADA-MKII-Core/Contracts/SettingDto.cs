@@ -12,6 +12,13 @@ public static class SettingKeys
     public const string Model = "llm.model";
 
     /// <summary>
+    /// Name of one of the providers the operator has set up. Blank means the
+    /// server default, or <see cref="BaseUrl"/> if that is set. When this is set
+    /// it wins and <see cref="BaseUrl"/> is ignored.
+    /// </summary>
+    public const string Provider = "llm.provider";
+
+    /// <summary>
     /// OpenAI-compatible endpoint to talk to, e.g. an Ollama server. Blank uses
     /// whatever the server was configured with.
     /// </summary>

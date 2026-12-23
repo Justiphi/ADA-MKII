@@ -14,7 +14,7 @@ public static class AdaApiServiceCollectionExtensions
     /// <summary>
     /// Registers the outbound integrations.
     ///
-    /// All three providers are registered and the choice is made per turn by
+    /// Both backends are registered and the choice is made per turn by
     /// <see cref="RoutingLlmProvider"/>, rather than fixed here at startup. That
     /// is what lets a user point a keyless server at their own OpenAI-compatible
     /// endpoint and have it take effect immediately.
@@ -25,6 +25,17 @@ public static class AdaApiServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.Configure<OpenAiOptions>(configuration.GetSection(OpenAiOptions.SectionName));
+
+        // Checked at startup, so a mistyped address is reported when the server
+        // starts rather than as a failed chat later.
+        services.AddOptions<LlmCatalogOptions>()
+            .Bind(configuration.GetSection(LlmCatalogOptions.SectionName))
+            .Validate(
+                o => o.Providers.Values.All(p => !p.IsOffered || p.Endpoint is not null),
+                "Every provider switched on under Ada:Llm:Providers needs a BaseUrl that is a full http or https address.")
+            .ValidateOnStart();
+
+        services.AddSingleton<ILlmProviderCatalog, ConfiguredLlmProviderCatalog>();
 
         services.AddSingleton<OpenAiLlmProvider>();
         services.AddSingleton<EchoLlmProvider>();
