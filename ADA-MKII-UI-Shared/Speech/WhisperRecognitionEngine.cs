@@ -142,10 +142,16 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
         // code is "iv" - which Whisper rejects.
         var language = culture.Equals(CultureInfo.InvariantCulture) ? "en" : culture.TwoLetterISOLanguageName;
 
-        await using var processor = _factory.CreateBuilder()
+        var builder = _factory.CreateBuilder()
             .WithLanguage(language)
-            .WithAudioContextSize(AudioContext(wavPcm16k.Length))
-            .Build();
+            .WithAudioContextSize(AudioContext(wavPcm16k.Length));
+
+        // Keeps several candidate sentences open instead of the likeliest next word.
+        // On the test recordings it cost about 100 ms and turned "the plea mad milk"
+        // back into "please add milk".
+        builder.WithBeamSearchSamplingStrategy();
+
+        await using var processor = builder.Build();
 
         // Whisper emits one segment per utterance chunk. They are joined rather
         // than yielded individually: each is a piece of one sentence, not a
