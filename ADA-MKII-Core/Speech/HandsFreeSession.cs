@@ -261,7 +261,7 @@ public sealed partial class HandsFreeSession(
 
             try
             {
-                await foreach (var utterance in ears.ListenAsync(_options.Culture, hearing.Token))
+                await foreach (var utterance in ears.ListenAsync(_options.Culture, _options.Phrase, hearing.Token))
                 {
                     failures = 0;
                     OnHeard(utterance);

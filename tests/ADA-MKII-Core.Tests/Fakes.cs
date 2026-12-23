@@ -44,6 +44,7 @@ internal sealed class ScriptedEars(TimeProvider clock, bool hearsWhileSpeaking) 
 
     public async IAsyncEnumerable<Utterance> ListenAsync(
         CultureInfo culture,
+        string wakePhrase,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (FailuresLeft > 0)

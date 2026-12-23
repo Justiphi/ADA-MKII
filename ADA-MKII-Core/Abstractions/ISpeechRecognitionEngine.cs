@@ -40,8 +40,16 @@ public interface ISpeechRecognitionEngine
     /// Transcribes 16 kHz mono PCM WAV audio. Yields interim results first when
     /// the engine produces them, and always ends with a final one.
     /// </summary>
+    /// <param name="wavPcm16k">The recording.</param>
+    /// <param name="culture">The language spoken.</param>
+    /// <param name="expecting">
+    /// Words likely to be in it that a recogniser would not guess, such as ADA's
+    /// name. A hint only; an engine may ignore it.
+    /// </param>
+    /// <param name="cancellationToken">Abandons the transcription.</param>
     IAsyncEnumerable<SpeechPartial> TranscribeAsync(
         Stream wavPcm16k,
         CultureInfo culture,
+        string? expecting,
         CancellationToken cancellationToken);
 }

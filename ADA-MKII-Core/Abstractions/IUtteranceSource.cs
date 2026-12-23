@@ -46,5 +46,10 @@ public interface IUtteranceSource
     /// <summary>
     /// Yields utterances until cancelled. Cancelling discards anything half-heard.
     /// </summary>
-    IAsyncEnumerable<Utterance> ListenAsync(CultureInfo culture, CancellationToken cancellationToken);
+    /// <param name="culture">The language spoken.</param>
+    /// <param name="wakePhrase">
+    /// Passed to the recogniser as a hint. Utterances without it are yielded all the same.
+    /// </param>
+    /// <param name="cancellationToken">Stops listening.</param>
+    IAsyncEnumerable<Utterance> ListenAsync(CultureInfo culture, string wakePhrase, CancellationToken cancellationToken);
 }

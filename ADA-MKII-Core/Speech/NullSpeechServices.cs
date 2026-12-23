@@ -49,6 +49,7 @@ public sealed class NullUtteranceSource : IUtteranceSource
 
     public async IAsyncEnumerable<Utterance> ListenAsync(
         CultureInfo culture,
+        string wakePhrase,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await Task.CompletedTask;

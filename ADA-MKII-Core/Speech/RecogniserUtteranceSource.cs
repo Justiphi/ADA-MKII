@@ -35,6 +35,7 @@ public sealed class RecogniserUtteranceSource(ISpeechToTextService recogniser, T
 
     public async IAsyncEnumerable<Utterance> ListenAsync(
         CultureInfo culture,
+        string wakePhrase,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)

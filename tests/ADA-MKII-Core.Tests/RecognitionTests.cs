@@ -67,7 +67,27 @@ public sealed class RecognitionTests(ITestOutputHelper output)
     private static short[] InARoom(short[] speech) =>
         [.. Recording.Noise(0.3, 0.001), .. speech, .. Recording.Noise(0.9, 0.001)];
 
-    private async Task<string> TranscribeAsync(short[] samples)
+    [Fact]
+    public async Task Hears_her_name_on_its_own() =>
+        new WakePhrase(WakePhrase.Default)
+            .TryMatch(await TranscribeAsync(InARoom(Recording.Read("hey-ada")), WakePhrase.Default), out _)
+            .ShouldBeTrue();
+
+    /// <summary>The hint must not make her hear her name where nobody said it.</summary>
+    [Theory]
+    [InlineData("calendar")]
+    [InlineData("unrelated")]
+    [InlineData(null)]
+    public async Task Does_not_imagine_her_name(string? file)
+    {
+        var samples = file is null ? Recording.Noise(1, 0.01) : Recording.Read(file);
+
+        new WakePhrase(WakePhrase.Default)
+            .TryMatch(await TranscribeAsync(InARoom(samples), WakePhrase.Default), out _)
+            .ShouldBeFalse();
+    }
+
+    private async Task<string> TranscribeAsync(short[] samples, string? expecting = null)
     {
         await using var engine = Engine();
         await engine.PrepareAsync(null, TestContext.Current.CancellationToken);
@@ -77,7 +97,7 @@ public sealed class RecognitionTests(ITestOutputHelper output)
 
         await using var wav = WavFile.From(samples);
 
-        await foreach (var partial in engine.TranscribeAsync(wav, English, TestContext.Current.CancellationToken))
+        await foreach (var partial in engine.TranscribeAsync(wav, English, expecting, TestContext.Current.CancellationToken))
         {
             text = partial.Text;
         }

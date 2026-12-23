@@ -39,6 +39,7 @@ public sealed class MicrophoneUtteranceSource(
 
     public async IAsyncEnumerable<Utterance> ListenAsync(
         CultureInfo culture,
+        string wakePhrase,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(culture);
@@ -57,7 +58,7 @@ public sealed class MicrophoneUtteranceSource(
             {
                 await using var audio = WavFile.From(speech.Samples);
 
-                await foreach (var partial in engine.TranscribeAsync(audio, culture, cancellationToken))
+                await foreach (var partial in engine.TranscribeAsync(audio, culture, wakePhrase, cancellationToken))
                 {
                     if (partial.IsFinal && !string.IsNullOrWhiteSpace(partial.Text))
                     {

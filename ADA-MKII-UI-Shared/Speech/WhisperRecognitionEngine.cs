@@ -128,6 +128,7 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
     public async IAsyncEnumerable<SpeechPartial> TranscribeAsync(
         Stream wavPcm16k,
         CultureInfo culture,
+        string? expecting,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(wavPcm16k);
@@ -150,6 +151,13 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
         // On the test recordings it cost about 100 ms and turned "the plea mad milk"
         // back into "please add milk".
         builder.WithBeamSearchSamplingStrategy();
+
+        if (!string.IsNullOrWhiteSpace(expecting))
+        {
+            // Whisper takes this as what was said just before, and carries on in the
+            // same vein. Written as it should be spelled: "Hey Ada."
+            builder.WithPrompt(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(expecting.Trim()) + ".");
+        }
 
         await using var processor = builder.Build();
 

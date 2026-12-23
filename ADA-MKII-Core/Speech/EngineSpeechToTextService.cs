@@ -45,7 +45,7 @@ public sealed class EngineSpeechToTextService(
 
         // Transcription must not inherit the caller's token: pressing the button
         // again means "I have finished", not "discard what I said".
-        await foreach (var partial in engine.TranscribeAsync(audio, culture, CancellationToken.None))
+        await foreach (var partial in engine.TranscribeAsync(audio, culture, expecting: null, CancellationToken.None))
         {
             yield return partial;
         }
