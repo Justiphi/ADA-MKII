@@ -140,6 +140,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IMemoryStore` | `Create` / `ListRecent` / `Search` / `Delete` | `SqlMemoryStore` (Data), `HttpMemoryStore` (Core) |
 | `IWeatherProvider` | `GetForecastAsync(location, ct)`; null location means the account's setting | `OpenMeteoWeatherProvider` (API), `HttpWeatherProvider` (Core) |
 | `ILlmProviderCatalog` | `ListAsync(ct)`: names and suggested models only, never an address or key | `ConfiguredLlmProviderCatalog` (API), `HttpLlmProviderCatalog` (Core) |
+| `IBriefingProvider` | `GetAsync(timeZoneId, ct)` — the user's day in a few spoken sentences | `ComposedBriefingProvider` (Core, server-side), `HttpBriefingProvider` (Core) |
 | `IWakeWordDetector` | `WaitForWakeWordAsync(ct)` — completes when the phrase is heard | `WhisperWakeWordDetector` (UI-Shared). Composed **only** by a head with no button to press; see the smart mirror below |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
@@ -352,6 +353,12 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     **Speech deliberately skips the browser here.** Chromium on Raspberry Pi OS cannot do speech recognition at all — distribution builds ship without the credentials Google's speech service needs — and the documented `/api/speech/*` fallback in the voice table above **does not exist**; it was never built. Since the web head runs *on* the Pi, it owns the microphone directly: ALSA in, `speech-dispatcher` out, Whisper in between, no audio leaving the device. `WhisperRecognitionEngine` moved from the MAUI head into `UI-Shared` for this, because both UI heads now need it and Core is not allowed a dependency like Whisper.net. Its `linux-arm64` binaries are why the Pi must run a 64-bit OS.
 
     **Only run this on hardware you physically control.** Anyone who can reach the page is that account, with no login. All of it is off by default: `Ada:Kiosk:DeviceToken`, `Ada:Speech:OnDevice` and `Ada:Speech:WakeWord:Enabled` are each opt-in, so every other head keeps browser speech, push-to-talk and a session that forgets. Runbook in `deploy/RASPBERRY-PI-MIRROR.md`. **No part of the speech path has run on a Pi** — this machine has neither one nor a microphone, so only the build and the non-voice mirror are verified.
+
+14. **Character, display and briefing — COMPLETE on the web head, not yet seen on a phone.** The goal is an assistant *reminiscent of* JARVIS: original wording and design, never quotations, film assets or an imitation of the actor.
+    - **Character** lives in `AssistantOptions.SystemPrompt`. `Persona` adds the two choices a user has, what ADA calls them and whether dry remarks are welcome (`persona.address`, `persona.dryWit`), after whichever system prompt is in force.
+    - **The briefing is written by rule, not by the model** (`BriefingComposer`). It is on screen every time the app opens, so it has to be instant, free, and work before any AI provider is set up. Asked for in conversation, the `get_briefing` tool hands the same facts to the model to deliver in its own words. Its text is meant to be spoken: no symbols, no 24-hour times, one remark at most.
+    - **`AssistantPresence` is the only thing that says what ADA is doing.** Whatever drives a conversation calls `Set(VoiceSessionState, detail)`; every `PresenceDial` follows. It reports state and never touches audio.
+    - **The dial's ring is the user's day**, midnight at the bottom, with real events as arcs. Colours carry meaning: amber (`--ada-now`) is the present moment or something needing a decision, coral (`--ada-live`) is a live microphone. Do not use either as decoration.
 
 ## Risks and standing rules
 
