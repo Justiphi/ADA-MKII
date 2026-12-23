@@ -97,6 +97,9 @@
 		          Sha256="0a76387e106a51578f82169aeb2da904372a9569b26af1e6c87cebe7a76b94fc" />
 		<AndroidLibrary Include="@(RokidKit->'$(RokidCache)%(Identity)')" Bind="false" />
 
+		<!-- MAUI turns off the default that would pick this up. -->
+		<AndroidJavaSource Include="Platforms/Android/Glasses/RokidLink.java" Bind="True" />
+
 		<!-- What the kit itself needs at run time. Nothing checks for these at build time. -->
 		<PackageReference Include="GoogleGson" />
 		<PackageReference Include="Xamarin.Kotlin.StdLib" />

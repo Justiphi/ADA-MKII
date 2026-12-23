@@ -112,6 +112,9 @@ public sealed partial class RokidGlasses : IGlasses
         {
             reopen = _hosted;
             _wanted = true;
+
+            // Pressing the button overrules a wait for an assistant that never said it had finished.
+            _yielded = false;
         }
 
         Say(null);
