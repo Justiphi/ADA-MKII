@@ -1564,6 +1564,7 @@ textarea {
 }
 
 .handsfree-status {
+    flex: 1;
     color: var(--ada-muted);
 }
 

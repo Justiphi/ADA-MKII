@@ -28,6 +28,12 @@ public interface IUtteranceSource
     /// </summary>
     bool HearsWhileSpeaking { get; }
 
+    /// <summary>
+    /// Whether what it hears stays on the device. Where it does not, the UI says so
+    /// beside the switch, because this hears everything and not only the wake phrase.
+    /// </summary>
+    bool KeepsAudioOnDevice { get; }
+
     /// <summary>Asks for the microphone if need be. False when refused.</summary>
     Task<bool> RequestPermissionAsync(CancellationToken cancellationToken);
 

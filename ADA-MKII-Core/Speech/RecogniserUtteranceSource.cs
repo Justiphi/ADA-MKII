@@ -25,6 +25,8 @@ public sealed class RecogniserUtteranceSource(ISpeechToTextService recogniser, T
 
     public bool HearsWhileSpeaking => false;
 
+    public bool KeepsAudioOnDevice => false;
+
     public Task<bool> RequestPermissionAsync(CancellationToken cancellationToken) =>
         recogniser.RequestPermissionAsync(cancellationToken);
 

@@ -94,10 +94,13 @@
                     </label>
                 }
 
-                <p class="settings-hint">
-                    In a browser, hands-free sends everything the microphone hears to the browser maker's
-                    speech service while it is on. In the ADA app, it stays on the device.
-                </p>
+                @if (!HandsFree.Session.KeepsAudioOnDevice)
+                {
+                    <p class="settings-hint">
+                        While hands-free is on, this browser sends everything the microphone hears to its maker's
+                        speech service. In the ADA app, it stays on the device.
+                    </p>
+                }
             }
 
             <div class="settings-status">

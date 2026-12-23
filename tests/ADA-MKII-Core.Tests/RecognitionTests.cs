@@ -13,6 +13,7 @@ namespace ADA_MKII_Core.Tests;
 /// Real recordings through the real recogniser. Skipped unless ADA_SPEECH_MODELS
 /// names a directory for the model, because the first run downloads 140 MB.
 /// </summary>
+[Collection("whisper")]
 public sealed class RecognitionTests(ITestOutputHelper output)
 {
     private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-US");

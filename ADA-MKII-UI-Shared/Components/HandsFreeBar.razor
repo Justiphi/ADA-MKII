@@ -50,6 +50,8 @@
 
     private string Status => Session switch
     {
+        { IsOn: false, KeepsAudioOnDevice: false } =>
+            $"Turn on, then say \u201c{HandsFree.Phrase}\u201d. While on, your browser's speech service hears everything.",
         { IsOn: false } => $"Turn on, then say \u201c{HandsFree.Phrase}\u201d.",
         { Preparing: { } preparing } => preparing,
         { State: VoiceSessionState.Listening } => "Listening\u2026",

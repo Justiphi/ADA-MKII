@@ -88,6 +88,9 @@ public sealed partial class HandsFreeSession(
     /// <summary>Whether she can be interrupted by voice here, or only by <see cref="Attend"/>.</summary>
     public bool HearsWhileSpeaking => ears.HearsWhileSpeaking;
 
+    /// <summary>See <see cref="IUtteranceSource.KeepsAudioOnDevice"/>.</summary>
+    public bool KeepsAudioOnDevice => ears.KeepsAudioOnDevice;
+
     public bool IsOn { get; private set; }
 
     /// <summary>

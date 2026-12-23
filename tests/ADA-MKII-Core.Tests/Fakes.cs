@@ -28,6 +28,8 @@ internal sealed class ScriptedEars(TimeProvider clock, bool hearsWhileSpeaking) 
 
     public bool HearsWhileSpeaking => hearsWhileSpeaking;
 
+    public bool KeepsAudioOnDevice => true;
+
     public bool Permitted { get; init; } = true;
 
     public bool Listening { get; private set; }

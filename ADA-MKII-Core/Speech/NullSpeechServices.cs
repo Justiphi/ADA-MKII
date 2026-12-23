@@ -40,6 +40,8 @@ public sealed class NullUtteranceSource : IUtteranceSource
 
     public bool HearsWhileSpeaking => false;
 
+    public bool KeepsAudioOnDevice => true;
+
     public Task<bool> RequestPermissionAsync(CancellationToken cancellationToken) => Task.FromResult(false);
 
     public Task PrepareAsync(IProgress<string>? progress, CancellationToken cancellationToken) =>

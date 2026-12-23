@@ -29,6 +29,8 @@ public sealed class MicrophoneUtteranceSource(
 
     public bool HearsWhileSpeaking => microphone.CancelsEcho;
 
+    public bool KeepsAudioOnDevice => true;
+
     public Task<bool> RequestPermissionAsync(CancellationToken cancellationToken) =>
         microphone.RequestPermissionAsync(cancellationToken);
 

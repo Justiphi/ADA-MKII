@@ -3,6 +3,7 @@ using ADA_MKII_Core.Speech;
 using Whisper.net;
 using Xunit;
 namespace ADA_MKII_Core.Tests;
+[Collection("whisper")]
 public sealed class Experiment(ITestOutputHelper output)
 {
     [Fact]
@@ -14,13 +15,15 @@ public sealed class Experiment(ITestOutputHelper output)
         using var f = WhisperFactory.FromPath(Path.Combine(dir!, "ggml-base.bin"));
         foreach (var file in new[] { "shopping", "calendar", "unrelated", "hey-ada" })
         foreach (var pad in new[] { false, true })
-        foreach (var ctx in new[] { 0, 384, 512, 768, 1024 })
+        foreach (var beam in new[] { false, true })
+        foreach (var ctx in new[] { 0, 512, 768, 1024 })
         {
             short[] s = pad ? [.. Recording.Noise(0.3, 0.001), .. Recording.Read(file), .. Recording.Noise(0.9, 0.001)] : Recording.Read(file);
-            var b = f.CreateBuilder().WithLanguage("en"); if (ctx > 0) { b = b.WithAudioContextSize(ctx); }
+            var b = f.CreateBuilder().WithLanguage("en"); if (beam) { b.WithBeamSearchSamplingStrategy(); }
+            if (ctx > 0) { b = b.WithAudioContextSize(ctx); }
             await using var p = b.Build(); using var w = WavFile.From(s); var t = ""; var sw = System.Diagnostics.Stopwatch.StartNew();
             await foreach (var x in p.ProcessAsync(w)) { t += x.Text; }
-            output.WriteLine($"EXP {file} pad={pad} ctx={ctx} {sw.ElapsedMilliseconds}ms:{t}");
+            output.WriteLine($"EXP {file} pad={pad} ctx={ctx} beam={beam} {sw.ElapsedMilliseconds}ms:{t}");
         }
     }
 }
