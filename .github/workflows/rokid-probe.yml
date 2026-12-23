@@ -24,6 +24,7 @@ jobs:
           A=$(find bin -name '*-Signed.apk' | head -1); ls -l $A; unzip -l $A | grep -E 'cxr|caps|flora|mutils'
           T=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
           mkdir d; cd d; unzip -qo ../$A 'classes*.dex'
+          for x in *.dex; do $T/dexdump $x | grep 'Class descriptor' | sed "s/^/$x/" > $x.txt & done; wait
           for c in com/rokid/cxr/link/CXRLink com/google/gson/Gson kotlin/jvm/internal/Intrinsics kotlin/enums/EnumEntries kotlinx/coroutines/BuildersKt io/github/justiphi/ada/glasses/RokidLink com/rokid/cxr/Caps; do
-            for x in *.dex; do $T/dexdump $x | grep -q "Class descriptor  : 'L$c;'" && echo "$c in $x"; done; done
+            grep -h "'L$c;'" *.txt || echo "MISSING $c"; done
           $T/aapt2 dump xmltree --file res/xml/network_security_config.xml ../$A || true

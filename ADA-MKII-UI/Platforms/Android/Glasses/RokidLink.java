@@ -64,7 +64,7 @@ public final class RokidLink {
             @Override public void onGlassBtConnected(boolean connected) { listener.onGlasses(connected); }
             @Override public void onGlassDeviceInfo(GlassInfo info) {
                 if (info != null) {
-                    listener.onBattery(info.getBatteryLevel());
+                    listener.onBattery(info.batteryLevel);
                 }
             }
             @Override public void onGlassWearingStatus(boolean worn) { listener.onWorn(worn); }
