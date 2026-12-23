@@ -19,6 +19,7 @@ public static class AdaSharedUiServiceCollectionExtensions
         // and a singleton would leak an account across browser sessions.
         services.AddScoped<SessionState>();
         services.AddScoped<VoicePreferences>();
+        services.AddScoped<AssistantPresence>();
 
         // Scoped for the same reason: the zone belongs to whoever is looking at
         // this circuit, not to the process.
