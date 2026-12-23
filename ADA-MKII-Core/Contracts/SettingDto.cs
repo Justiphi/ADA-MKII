@@ -54,6 +54,12 @@ public static class SettingKeys
     /// </summary>
     public const string WeatherLocation = "weather.location";
 
+    /// <summary>What ADA calls the user, e.g. "boss". Blank uses the account's display name.</summary>
+    public const string PersonaAddress = "persona.address";
+
+    /// <summary>Whether ADA may make dry remarks. On by default.</summary>
+    public const string PersonaDryWit = "persona.dryWit";
+
     public const string UseElevenLabs = "voice.useElevenLabs";
     public const string VoiceId = "voice.voiceId";
 

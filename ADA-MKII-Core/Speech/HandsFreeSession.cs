@@ -77,6 +77,12 @@ public sealed partial class HandsFreeSession(
 
     public event Action? Changed;
 
+    /// <summary>
+    /// ADA used a tool, by name. Raised once the turn is over, however it ended, so
+    /// that whatever the tool changed can be fetched afresh. May be on any thread.
+    /// </summary>
+    public event Action<string>? ToolUsed;
+
     public bool IsSupported => ears.IsSupported;
 
     /// <summary>Whether she can be interrupted by voice here, or only by <see cref="Attend"/>.</summary>
@@ -466,42 +472,60 @@ public sealed partial class HandsFreeSession(
     {
         var splitter = new SpeechText();
         var reply = new StringBuilder();
+        var used = new List<string>();
         string? failure = null;
 
         var request = new ChatRequest(_conversationId, command) { TimeZoneId = _options.TimeZoneId, IsSpoken = true };
 
-        await foreach (var evt in pipeline().RunAsync(request, cancellationToken))
+        try
         {
-            switch (evt.Type)
+            await foreach (var evt in pipeline().RunAsync(request, cancellationToken))
             {
-                case ChatStreamEvent.DeltaType when evt.Text is { } text:
-                    reply.Append(text);
+                switch (evt.Type)
+                {
+                    case ChatStreamEvent.DeltaType when evt.Text is { } text:
+                        reply.Append(text);
 
-                    foreach (var sentence in splitter.Push(text))
-                    {
-                        sentences.TryWrite(sentence);
-                    }
+                        foreach (var sentence in splitter.Push(text))
+                        {
+                            sentences.TryWrite(sentence);
+                        }
 
-                    Reply = reply.ToString();
-                    Changed?.Invoke();
-                    break;
+                        Reply = reply.ToString();
+                        Changed?.Invoke();
+                        break;
 
-                case ChatStreamEvent.ToolType when splitter.Finish() is { Length: > 0 } aside:
-                    // "Let me check." is worth saying now, while the checking happens.
-                    sentences.TryWrite(aside);
-                    reply.Append(' ');
-                    break;
+                    case ChatStreamEvent.ToolType:
+                        used.Add(evt.Text ?? string.Empty);
 
-                case ChatStreamEvent.DoneType:
-                    _conversationId = evt.ConversationId ?? _conversationId;
-                    break;
+                        // "Let me check." is worth saying now, while the checking happens.
+                        if (splitter.Finish() is { Length: > 0 } aside)
+                        {
+                            sentences.TryWrite(aside);
+                            reply.Append(' ');
+                        }
 
-                case ChatStreamEvent.ErrorType:
-                    failure = evt.Error;
-                    break;
+                        break;
 
-                default:
-                    break;
+                    case ChatStreamEvent.DoneType:
+                        _conversationId = evt.ConversationId ?? _conversationId;
+                        break;
+
+                    case ChatStreamEvent.ErrorType:
+                        failure = evt.Error;
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+        finally
+        {
+            // Even if this was interrupted: the change may already have been made.
+            foreach (var tool in used)
+            {
+                ToolUsed?.Invoke(tool);
             }
         }
 

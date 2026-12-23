@@ -2,6 +2,7 @@
 @using ADA_MKII_Core.Abstractions
 @using ADA_MKII_Core.Client
 @using ADA_MKII_Core.Contracts
+@using ADA_MKII_Core.Pipeline
 @using ADA_MKII_UI_Shared.Services
 @using System.Net.Http
 @inject VoicePreferences Voice
@@ -111,6 +112,43 @@
                     </p>
                 }
             </div>
+        </section>
+
+        <section class="settings-group">
+            <h2>Manner</h2>
+
+            <label class="settings-row">
+                <span>
+                    <span class="settings-label">What ADA calls you</span>
+                    <span class="settings-hint">
+                        A name, a nickname, or a title such as <code>sir</code>, <code>ma'am</code> or
+                        <code>boss</code>. Leave it blank to use your account name.
+                    </span>
+                    <input class="login-input settings-input" @bind="_address" @bind:event="onchange"
+                           maxlength="@Persona.MaxAddressLength" disabled="@_saving" />
+                </span>
+            </label>
+
+            <label class="settings-row">
+                <input type="checkbox" checked="@_dryWit" @onchange="args => _dryWit = args.Value is true" disabled="@_saving" />
+                <span>
+                    <span class="settings-label">Allow dry remarks</span>
+                    <span class="settings-hint">
+                        The occasional wry aside after the facts. Turn it off for facts alone.
+                    </span>
+                </span>
+            </label>
+
+            <button type="button" class="composer-button" @onclick="SaveMannerAsync" disabled="@_saving">
+                Save
+            </button>
+
+            @if (_mannerSaved)
+            {
+                <div class="settings-status">
+                    <p class="settings-label">Saved.</p>
+                </div>
+            }
         </section>
 
         <section class="settings-group">
@@ -255,6 +293,9 @@
     private bool _modelSaved;
     private string _weatherLocation = string.Empty;
     private bool _weatherSaved;
+    private string _address = string.Empty;
+    private bool _dryWit = true;
+    private bool _mannerSaved;
 
     private string? SelectedName =>
         _choice.StartsWith(NamedPrefix, StringComparison.Ordinal) ? _choice[NamedPrefix.Length..] : null;
@@ -280,6 +321,18 @@
 
     private void OnToolsChanged(ChangeEventArgs args) =>
         _toolsEnabled = args.Value is true;
+
+    private async Task SaveMannerAsync()
+    {
+        _mannerSaved = false;
+
+        await SaveAsync(async () =>
+        {
+            await SettingsStore.SetAsync(SettingKeys.PersonaAddress, _address.Trim(), CancellationToken.None);
+            await SettingsStore.SetAsync(SettingKeys.PersonaDryWit, _dryWit, CancellationToken.None);
+            _mannerSaved = true;
+        });
+    }
 
     private async Task SaveWeatherAsync()
     {
@@ -342,6 +395,10 @@
             // never written this key.
             var tools = await SettingsStore.GetAsync<string>(SettingKeys.ToolsEnabled, CancellationToken.None);
             _toolsEnabled = !bool.TryParse(tools, out var parsed) || parsed;
+
+            var persona = await Persona.LoadAsync(SettingsStore, CancellationToken.None);
+            _address = persona.Address ?? string.Empty;
+            _dryWit = persona.DryWit;
 
             _weatherLocation = await SettingsStore.GetAsync<string>(SettingKeys.WeatherLocation, CancellationToken.None)
                 ?? string.Empty;

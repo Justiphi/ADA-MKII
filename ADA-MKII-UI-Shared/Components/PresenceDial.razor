@@ -1,0 +1,154 @@
+@using System.Globalization
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Contracts
+@using ADA_MKII_UI_Shared.Services
+@implements IDisposable
+@inject AssistantPresence Presence
+@inject TimeZoneState Zone
+
+@*
+    ADA's face: an instrument, not a mascot.
+
+    The centre shows what ADA is doing. Each state differs in shape and motion as
+    well as colour, so it still reads without colour vision or at a glance.
+
+    The full dial adds the user's day around it: one turn is 24 hours, midnight at
+    the bottom and noon at the top, the way the sun goes. The arcs are real events
+    and the marker is the time now, so the ring is information rather than trim.
+*@
+
+<div class="dial @(Compact ? "dial-compact" : "dial-full") @StateClass">
+    <svg viewBox="@(Compact ? "-140 -140 280 280" : "-200 -200 400 400")" aria-hidden="true" focusable="false">
+
+        @if (!Compact)
+        {
+            <circle class="dial-day" r="@DayRadius" />
+            <path class="dial-elapsed" d="@Arc(0, NowHour)" />
+
+            @for (var hour = 0; hour < 24; hour++)
+            {
+                <line class="@(hour % 6 == 0 ? "dial-tick dial-tick-major" : "dial-tick")"
+                      y1="-164" y2="@(hour % 6 == 0 ? "-152" : "-158")"
+                      transform="rotate(@N(Angle(hour)))" />
+            }
+
+            @foreach (var arc in _arcs)
+            {
+                <path class="@(arc.IsPast ? "dial-event dial-event-past" : "dial-event")" d="@Arc(arc.From, arc.To)" />
+            }
+
+            <path class="dial-now" d="M 0 -160 L 6 -148 L -6 -148 Z" transform="rotate(@N(Angle(NowHour)))" />
+        }
+
+        <circle class="dial-halo" r="100" />
+        <circle class="dial-sweep-track" r="126" />
+        <circle class="dial-sweep" r="126" pathLength="100" />
+
+        @for (var i = 0; i < BarCount; i++)
+        {
+            <g transform="rotate(@N(i * 360d / BarCount))">
+                <rect class="dial-bar" x="-1.75" y="-120" width="3.5" height="26" rx="1.75"
+                      style="--reach: @N(Reach(i)); --delay: @(N(i * 37 % 97 * -13))ms" />
+            </g>
+        }
+
+        <circle class="dial-core" r="78" />
+    </svg>
+
+    @if (!Compact)
+    {
+        <span class="dial-hour dial-hour-noon" aria-hidden="true">noon</span>
+        <span class="dial-hour dial-hour-evening" aria-hidden="true">6 pm</span>
+        <span class="dial-hour dial-hour-midnight" aria-hidden="true">midnight</span>
+        <span class="dial-hour dial-hour-morning" aria-hidden="true">6 am</span>
+
+        <div class="dial-centre">
+            <span class="dial-time">@Now.ToString("H:mm", CultureInfo.InvariantCulture)</span>
+            <span class="dial-caption" role="status">@(Caption ?? Now.ToString("ddd d MMM", CultureInfo.InvariantCulture))</span>
+        </div>
+    }
+</div>
+
+@code {
+    private const double DayRadius = 172;
+    private const int BarCount = 60;
+
+    /// <summary>Half an hour. Anything shorter would be a dot at this size.</summary>
+    private const double ShortestArcHours = 0.5;
+
+    private List<DayArc> _arcs = [];
+
+    /// <summary>Just the centre, for use as an indicator beside other content.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The time to show, in the user's zone. Unused when compact.</summary>
+    [Parameter]
+    public DateTimeOffset Now { get; set; }
+
+    /// <summary>Today's events, drawn as arcs. All-day events are left out: they have no hours.</summary>
+    [Parameter]
+    public IReadOnlyList<EventOccurrenceDto> Occurrences { get; set; } = [];
+
+    private double NowHour => Now.TimeOfDay.TotalHours;
+
+    private string StateClass => Presence.State switch
+    {
+        VoiceSessionState.Listening => "is-listening",
+        VoiceSessionState.Thinking => "is-thinking",
+        VoiceSessionState.Speaking => "is-speaking",
+        _ => "is-idle",
+    };
+
+    private string? Caption => PresenceCaption.For(Presence);
+
+    protected override void OnInitialized() => Presence.Changed += OnPresenceChanged;
+
+    protected override void OnParametersSet() =>
+        _arcs = [.. Occurrences.Where(o => !o.IsAllDay).Select(ToArc).OfType<DayArc>()];
+
+    private DayArc? ToArc(EventOccurrenceDto occurrence)
+    {
+        var midnight = Now.Date;
+        var from = Math.Clamp((Zone.ToLocal(occurrence.StartsUtc).DateTime - midnight).TotalHours, 0, 24);
+        var to = Math.Clamp((Zone.ToLocal(occurrence.EndsUtc).DateTime - midnight).TotalHours, 0, 24);
+
+        if (from >= 24 || (to <= 0 && from <= 0))
+        {
+            return null;
+        }
+
+        return new DayArc(from, Math.Min(24, Math.Max(to, from + ShortestArcHours)), occurrence.EndsUtc <= Now);
+    }
+
+    private static double Angle(double hour) => (hour / 24 * 360) + 180;
+
+    private static string Arc(double fromHour, double toHour)
+    {
+        // A full circle has the same start and end point and would draw nothing.
+        var to = Math.Min(toHour, fromHour + 23.99);
+        var (x1, y1) = Point(fromHour);
+        var (x2, y2) = Point(to);
+
+        return $"M {N(x1)} {N(y1)} A {N(DayRadius)} {N(DayRadius)} 0 {(to - fromHour > 12 ? 1 : 0)} 1 {N(x2)} {N(y2)}";
+    }
+
+    private static (double X, double Y) Point(double hour)
+    {
+        var radians = Angle(hour) * Math.PI / 180;
+        return (Math.Sin(radians) * DayRadius, -Math.Cos(radians) * DayRadius);
+    }
+
+    /// <summary>How far each bar extends when ADA speaks. Uneven, like a voice, but fixed.</summary>
+    private static double Reach(int index) =>
+        0.45 + (0.55 * Math.Abs(Math.Sin(index * 1.7) * Math.Cos(index * 0.6)));
+
+    /// <summary>SVG needs a decimal point whatever the server's culture is.</summary>
+    private static string N(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private void OnPresenceChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Presence.Changed -= OnPresenceChanged;
+
+    private sealed record DayArc(double From, double To, bool IsPast);
+}

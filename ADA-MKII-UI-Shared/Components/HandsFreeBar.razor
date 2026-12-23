@@ -6,6 +6,7 @@
 @inject SessionState Account
 @inject VoicePreferences Voice
 @inject AssistantPresence Presence
+@inject ReminderSync Reminders
 
 @* The hands-free conversation, on every page. It only watches: listening carries
    on in HandsFreeSession whether or not this is on screen. *@
@@ -60,6 +61,7 @@
     protected override void OnInitialized()
     {
         Session.Changed += OnSessionChanged;
+        Session.ToolUsed += OnToolUsed;
         Account.Changed += OnAccountChanged;
         Voice.Changed += Refresh;
     }
@@ -98,6 +100,15 @@
         Refresh();
     }
 
+    /// <summary>An event made by voice needs its reminder just as much as one typed in.</summary>
+    private void OnToolUsed(string tool)
+    {
+        if (tool.EndsWith("_event", StringComparison.Ordinal))
+        {
+            _ = InvokeAsync(() => Reminders.SyncAsync(CancellationToken.None));
+        }
+    }
+
     private void OnAccountChanged()
     {
         if (!Account.IsSignedIn && Session.IsOn)
@@ -113,6 +124,7 @@
     public void Dispose()
     {
         Session.Changed -= OnSessionChanged;
+        Session.ToolUsed -= OnToolUsed;
         Account.Changed -= OnAccountChanged;
         Voice.Changed -= Refresh;
     }

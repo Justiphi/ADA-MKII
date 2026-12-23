@@ -9,12 +9,12 @@
 
 <div class="ada-shell">
     <header class="ada-header">
-        <span class="ada-wordmark">ADA</span>
+        <span class="ada-wordmark"><PresenceDial Compact="true" /> ADA</span>
 
         @if (Session.IsSignedIn)
         {
             <nav class="ada-nav">
-                <NavLink class="ada-nav-link" href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+                <NavLink class="ada-nav-link" href="" Match="NavLinkMatch.All">Home</NavLink>
                 <NavLink class="ada-nav-link" href="chat">Chat</NavLink>
                 <NavLink class="ada-nav-link" href="calendar">Calendar</NavLink>
                 <NavLink class="ada-nav-link" href="notes">Notes</NavLink>
@@ -29,7 +29,7 @@
         }
     </header>
 
-    <ADA_MKII_UI_Shared.Components.HandsFreeBar />
+    <HandsFreeBar />
 
     <main class="ada-main">
         @Body
@@ -85,6 +85,8 @@
         // So that signing in again - as anyone - hands reminders over afresh.
         _remindersRequested = false;
         Navigation.NavigateTo("/login");
+
+        await Reminders.ClearAsync(CancellationToken.None);
     }
 
     public void Dispose() => Session.Changed -= OnSessionChanged;

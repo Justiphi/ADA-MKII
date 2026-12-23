@@ -161,6 +161,6 @@ username and password.
 4. Turn off Wi-Fi on the phone and ask again. That is the test that matters for
    using ADA away from home.
 5. Allow notifications, add an event about half an hour ahead with a reminder,
-   then swipe ADA away and open it again: reminders are handed to the phone when
-   the app starts, not when the event is saved. Android may deliver the reminder late, because ADA
-   does not ask for exact alarms.
+   then leave the app. Android may deliver the reminder late, because ADA does not
+   ask for exact alarms. An event added somewhere other than the phone reaches it
+   the next time ADA starts there.

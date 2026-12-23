@@ -4,12 +4,39 @@
    BlazorWebView link this same file, so the two heads cannot drift apart.
 */
 
+/* Saira, by Omnibus-Type, under the SIL Open Font License (fonts/saira-OFL.txt).
+   Bundled rather than fetched: the MAUI head has to look right with no network
+   beyond the ADA server. The second file carries macrons and other accents. */
+@font-face {
+    font-family: "Saira";
+    font-weight: 100 900;
+    font-stretch: 50% 125%;
+    font-display: swap;
+    src: url("../fonts/saira.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Saira";
+    font-weight: 100 900;
+    font-stretch: 50% 125%;
+    font-display: swap;
+    src: url("../fonts/saira-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+        U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+
 :root {
-    --ada-bg: #17171a;
-    --ada-surface: #202024;
-    --ada-text: #f2f2f3;
-    --ada-muted: #9a9aa2;
-    --ada-accent: #4f8cff;
+    --ada-bg: #071019;
+    --ada-surface: #0d1c29;
+    --ada-line: rgba(140, 200, 230, 0.16);
+    --ada-text: #e6f2f8;
+    --ada-muted: #85a3b4;
+    /* ADA itself: the dial, links, anything it says or can do. */
+    --ada-accent: #7fd4f5;
+    /* The present moment and whatever needs a decision. Nothing else is amber. */
+    --ada-now: #ffb35c;
+    /* A live microphone, and only that. */
+    --ada-live: #ff6b57;
     --ada-header-height: 3.5rem;
 }
 
@@ -17,6 +44,11 @@
 *::before,
 *::after {
     box-sizing: border-box;
+}
+
+html {
+    /* Native pickers, scrollbars and checkboxes follow the page. */
+    color-scheme: dark;
 }
 
 html,
@@ -29,7 +61,15 @@ body {
     overflow: hidden;
     background-color: var(--ada-bg);
     color: var(--ada-text);
-    font-family: "OpenSans-Regular", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: "Saira", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Form controls do not inherit a typeface unless told to. */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
 }
 
 /*
@@ -75,15 +115,21 @@ body {
     align-items: center;
     height: var(--ada-header-height);
     padding: 0 1rem;
-    background-color: var(--ada-surface);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--ada-line);
+}
+
+.ada-wordmark .dial-compact {
+    width: 1.9rem;
 }
 
 .ada-wordmark {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
     font-size: 1.125rem;
     font-weight: 600;
-    letter-spacing: 0.15em;
-    color: var(--ada-accent);
+    font-stretch: 120%;
+    letter-spacing: 0.08em;
 }
 
 .ada-account {
@@ -99,8 +145,9 @@ body {
 }
 
 .ada-signout {
+    text-decoration: none;
     background: none;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     border-radius: 999px;
     color: var(--ada-muted);
     padding: 0.3rem 0.8rem;
@@ -164,7 +211,7 @@ body {
 
 .settings-group {
     background-color: var(--ada-surface);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--ada-line);
     border-radius: 0.8rem;
     padding: 1rem 1.1rem;
     margin-bottom: 1.25rem;
@@ -230,7 +277,7 @@ body {
 .settings-status {
     margin-top: 1rem;
     padding-top: 0.85rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--ada-line);
     font-size: 0.85rem;
     color: var(--ada-muted);
 }
@@ -245,7 +292,7 @@ body {
 
 .settings-back {
     background: none;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     border-radius: 0.6rem;
     color: var(--ada-text);
     padding: 0.5rem 1rem;
@@ -280,7 +327,7 @@ body {
     padding: 0.6rem 0.8rem;
     margin-bottom: 1rem;
     border-radius: 0.6rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     background-color: var(--ada-surface);
     color: var(--ada-text);
     font: inherit;
@@ -296,7 +343,7 @@ body {
     border: none;
     border-radius: 0.6rem;
     background-color: var(--ada-accent);
-    color: #0b1220;
+    color: var(--ada-bg);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -348,16 +395,19 @@ body {
     flex: 1;
     min-height: 0;
     gap: 0.75rem;
+    max-width: 52rem;
+    margin: 0 auto;
 }
 
 .chat-toolbar {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .chat-new {
     background: none;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     border-radius: 999px;
     color: var(--ada-muted);
     padding: 0.35rem 0.9rem;
@@ -407,15 +457,15 @@ body {
 
 .bubble.user {
     align-self: flex-end;
-    background-color: var(--ada-accent);
-    color: #0b1220;
+    background-color: var(--ada-surface);
     border-bottom-right-radius: 0.25rem;
 }
 
 .bubble.assistant {
+    /* ADA speaks on the page itself; only the user's words are boxed. */
     align-self: flex-start;
-    background-color: var(--ada-surface);
-    border-bottom-left-radius: 0.25rem;
+    padding-left: 0;
+    font-size: 1.1rem;
 }
 
 .bubble.system {
@@ -450,7 +500,7 @@ body {
     flex: 1;
     padding: 0.7rem 0.9rem;
     border-radius: 0.7rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     background-color: var(--ada-surface);
     color: var(--ada-text);
     font: inherit;
@@ -466,7 +516,7 @@ body {
     border: none;
     border-radius: 0.7rem;
     background-color: var(--ada-accent);
-    color: #0b1220;
+    color: var(--ada-bg);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -479,7 +529,7 @@ body {
 
 .composer-mic {
     width: 2.9rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     border-radius: 0.7rem;
     background-color: var(--ada-surface);
     color: var(--ada-text);
@@ -496,9 +546,9 @@ body {
 /* Listening has to be unmistakable - a live microphone the user has forgotten
    about is a privacy problem, not just a UI wart. */
 .composer-mic.listening {
-    background-color: #b3261e;
-    border-color: #b3261e;
-    color: #fff;
+    background-color: var(--ada-live);
+    border-color: var(--ada-live);
+    color: var(--ada-bg);
     animation: ada-pulse 1.2s ease-in-out infinite;
 }
 
@@ -516,7 +566,7 @@ body {
 .composer-button.stop {
     background-color: var(--ada-surface);
     color: var(--ada-text);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid var(--ada-line);
 }
 
 /* Text inputs inside a settings row sit under their label and hint. */
@@ -558,27 +608,310 @@ body {
 /* Blazor adds this to whichever NavLink matches the current route. */
 .ada-nav-link.active {
     color: var(--ada-text);
-    background-color: rgba(79, 140, 255, 0.15);
+    background-color: rgba(127, 212, 245, 0.14);
 }
 
 /* ---- Dashboard ---- */
 
 .dash {
     width: 100%;
-    max-width: 60rem;
+    max-width: 72rem;
     margin: 0 auto;
     padding: 1.5rem 1rem 3rem;
     overflow-y: auto;
 }
 
-.dash-greeting h1 {
-    font-size: 1.5rem;
-    font-weight: 600;
-    margin: 0;
+/* ---- Heads-up display: the dial and the briefing ---- */
+
+.hud {
+    display: grid;
+    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+    align-items: center;
+    gap: 3rem;
+    padding: 0.5rem 0 2.5rem;
 }
 
-.dash-greeting .settings-hint {
-    margin-top: 0.15rem;
+.hud-briefing h1 {
+    margin: 0 0 0.9rem;
+    font-size: 2.1rem;
+    font-weight: 500;
+    line-height: 1.15;
+}
+
+.hud-line {
+    max-width: 36rem;
+    margin: 0 0 0.55rem;
+    font-size: 1.15rem;
+    line-height: 1.5;
+}
+
+.hud-attention {
+    color: var(--ada-now);
+}
+
+.hud-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1.4rem;
+}
+
+.hud-actions .composer-button {
+    text-decoration: none;
+}
+
+.dial {
+    --dial-colour: var(--ada-accent);
+    position: relative;
+    aspect-ratio: 1;
+    color: var(--dial-colour);
+}
+
+.dial svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* Room for the hour labels, which sit outside the ring. */
+.dial-full {
+    width: calc(100% - 3rem);
+    margin: 1.5rem;
+}
+
+.dial.is-listening {
+    --dial-colour: var(--ada-live);
+}
+
+.dial-day,
+.dial-elapsed,
+.dial-event,
+.dial-sweep,
+.dial-sweep-track {
+    fill: none;
+}
+
+.dial-day {
+    stroke: var(--ada-line);
+    stroke-width: 14;
+}
+
+.dial-elapsed {
+    stroke: rgba(140, 200, 230, 0.13);
+    stroke-width: 14;
+}
+
+.dial-event {
+    stroke: var(--ada-accent);
+    stroke-width: 14;
+}
+
+.dial-event-past {
+    opacity: 0.35;
+}
+
+.dial-tick {
+    stroke: var(--ada-muted);
+    stroke-width: 1;
+    opacity: 0.6;
+}
+
+.dial-tick-major {
+    stroke-width: 2;
+    opacity: 1;
+}
+
+.dial-now {
+    fill: var(--ada-now);
+}
+
+.dial-core {
+    fill: var(--ada-bg);
+    stroke: currentColor;
+    stroke-width: 1.5;
+}
+
+/* At badge size a hairline disappears, so the core carries the mark instead. */
+.dial-compact .dial-core {
+    stroke-width: 9;
+}
+
+.dial-compact .dial-sweep {
+    stroke-width: 12;
+}
+
+.dial-halo {
+    fill: currentColor;
+    opacity: 0.07;
+}
+
+.dial-sweep-track {
+    stroke: var(--ada-line);
+    stroke-width: 1;
+}
+
+.dial-sweep {
+    stroke: currentColor;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 22 78;
+    opacity: 0;
+}
+
+/* Each bar rests as a short mark and grows outward from the core. */
+.dial-bar {
+    fill: currentColor;
+    transform: scaleY(0.2);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition: transform 0.25s ease-out;
+    opacity: 0.75;
+}
+
+/* Listening: every bar stands to attention, even and still, in the colour of a
+   live microphone. */
+.is-listening .dial-bar {
+    transform: scaleY(0.85);
+    opacity: 1;
+}
+
+.is-listening .dial-halo {
+    animation: dial-breathe 1.6s ease-in-out infinite;
+}
+
+/* Thinking: the bars go quiet and a single arc travels. */
+.is-thinking .dial-sweep {
+    opacity: 1;
+    animation: dial-turn 1.3s linear infinite;
+}
+
+/* Speaking: the bars move like a voice. */
+.is-speaking .dial-bar {
+    opacity: 1;
+    animation: dial-speak 0.62s ease-in-out var(--delay) infinite alternate;
+}
+
+@keyframes dial-turn {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes dial-speak {
+    from { transform: scaleY(0.2); }
+    to { transform: scaleY(var(--reach)); }
+}
+
+@keyframes dial-breathe {
+    0%, 100% { opacity: 0.08; }
+    50% { opacity: 0.28; }
+}
+
+/* The states still differ without motion: colour and bar height for listening,
+   a fixed arc for thinking, uneven bars for speaking. */
+@media (prefers-reduced-motion: reduce) {
+    .dial .dial-halo,
+    .dial .dial-sweep,
+    .dial .dial-bar {
+        animation: none;
+        transition: none;
+    }
+
+    .is-speaking .dial-bar {
+        transform: scaleY(var(--reach));
+    }
+}
+
+.dial-centre {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--ada-text);
+}
+
+.dial-time {
+    font-size: 2.5rem;
+    font-weight: 300;
+    font-stretch: 90%;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.dial-caption {
+    max-width: 8rem;
+    color: var(--ada-muted);
+    font-size: 0.9rem;
+    line-height: 1.25;
+}
+
+.dial:not(.is-idle) .dial-caption {
+    color: var(--dial-colour);
+}
+
+.dial-hour {
+    position: absolute;
+    color: var(--ada-muted);
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+.dial-hour-noon { left: 50%; bottom: 100%; transform: translateX(-50%); }
+.dial-hour-midnight { left: 50%; top: 100%; transform: translateX(-50%); }
+.dial-hour-morning { right: 100%; top: 50%; transform: translateY(-50%); }
+.dial-hour-evening { left: 100%; top: 50%; transform: translateY(-50%); }
+
+.presence-line {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.presence-line .dial-compact {
+    width: 3.75rem;
+}
+
+.presence-caption {
+    color: var(--ada-muted);
+}
+
+.chat-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+@media (max-width: 56rem) {
+    .hud {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
+        padding-top: 0;
+    }
+
+    .hud > .dial-full {
+        width: min(17rem, 72vw);
+        margin: 1.4rem auto;
+    }
+
+    .hud-briefing h1 {
+        font-size: 1.6rem;
+    }
+
+    .hud-line {
+        font-size: 1.05rem;
+    }
+
+    .dial-time {
+        font-size: 1.9rem;
+    }
+
+    .dial-caption {
+        max-width: 6rem;
+        font-size: 0.8rem;
+    }
 }
 
 .dash-error {
@@ -593,14 +926,14 @@ body {
 .dash-capture {
     display: flex;
     gap: 0.5rem;
-    margin: 1.25rem 0 1.75rem;
+    margin: 0 0 0.9rem;
 }
 
 .dash-capture-input {
     flex: 1;
     min-width: 0;
     background-color: var(--ada-surface);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--ada-line);
     border-radius: 0.5rem;
     color: var(--ada-text);
     padding: 0.6rem 0.8rem;
@@ -615,15 +948,13 @@ body {
 /* auto-fit rather than a fixed count, so the same markup works on a phone. */
 .dash-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.5rem 2.25rem;
 }
 
 .dash-card {
-    background-color: var(--ada-surface);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 0.75rem;
-    padding: 1rem;
+    border-top: 1px solid var(--ada-line);
+    padding: 0.9rem 0 1.25rem;
 }
 
 .dash-card-head {
@@ -700,7 +1031,7 @@ body {
     align-self: center;
     color: var(--ada-muted);
     font-size: 0.7rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--ada-line);
     border-radius: 999px;
     padding: 0.05rem 0.45rem;
 }
@@ -733,7 +1064,7 @@ body {
 .records-input,
 .records-textarea {
     background-color: var(--ada-surface);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--ada-line);
     border-radius: 0.5rem;
     color: var(--ada-text);
     padding: 0.5rem 0.7rem;
@@ -781,7 +1112,7 @@ body {
     justify-content: space-between;
     gap: 1rem;
     background-color: var(--ada-surface);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--ada-line);
     border-radius: 0.6rem;
     padding: 0.75rem 0.9rem;
 }
@@ -913,8 +1244,12 @@ body {
         order: 3;
         width: 100%;
         margin-left: 0;
-        overflow-x: visible;
-        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0;
+    }
+
+    .ada-nav-link {
+        padding: 0.45rem 0.6rem;
     }
 
     .ada-account {
@@ -923,7 +1258,13 @@ body {
     }
 
     .ada-account-name {
-        white-space: nowrap;
+        display: none;
+    }
+
+    /* The main region already keeps content off the edges. */
+    .dash,
+    .records {
+        padding: 0 0 2rem;
     }
 }
 
@@ -943,11 +1284,8 @@ body {
     align-items: center;
     gap: 1.25rem;
     flex-wrap: wrap;
-    background-color: var(--ada-surface);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 0.75rem;
-    padding: 1rem;
-    margin-bottom: 1rem;
+    border-top: 1px solid var(--ada-line);
+    padding: 1rem 0;
 }
 
 .dash-weather-missing {
@@ -1047,7 +1385,7 @@ body {
         width: 100%;
         gap: 0.5rem;
         padding-top: 0.75rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        border-top: 1px solid var(--ada-line);
     }
 }
 
@@ -1220,7 +1558,8 @@ body {
 }
 
 .handsfree.on .handsfree-toggle {
-    background-color: var(--ada-accent);
+    background-color: var(--ada-live);
+    border-color: var(--ada-live);
     color: var(--ada-bg);
 }
 

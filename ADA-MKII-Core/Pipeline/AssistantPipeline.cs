@@ -44,9 +44,9 @@ public sealed class AssistantPipeline(
     private const int AmbientMemoryCount = 8;
 
     private const string SpokenGuidance =
-        "The user is talking to you and your reply will be read aloud. Answer in one to three short "
-        + "sentences of plain speech, with no lists, formatting, web addresses or emoji. Their words come "
-        + "from speech recognition, so allow for misheard words, and check before acting on one that matters.";
+        "The user is speaking to you and may not be able to see a screen, so everything in your reply is "
+        + "read aloud, lists included. Their words come from speech recognition: allow for misheard words, "
+        + "and check before acting on one that matters.";
 
     public async IAsyncEnumerable<ChatStreamEvent> RunAsync(
         ChatRequest request,
@@ -65,6 +65,7 @@ public sealed class AssistantPipeline(
         turn.SetZone(request.TimeZoneId);
 
         var systemPrompt = await ResolveAsync(SettingKeys.SystemPrompt, _defaults.SystemPrompt, cancellationToken);
+        var persona = await Persona.LoadAsync(settings, cancellationToken);
         var temperature = await ResolveDoubleAsync(SettingKeys.Temperature, _defaults.Temperature, cancellationToken);
         var maxTokens = await ResolveIntAsync(SettingKeys.MaxTokensPerTurn, _defaults.MaxOutputTokens, cancellationToken);
         var historyLimit = await ResolveIntAsync(SettingKeys.HistoryMessageLimit, _defaults.HistoryMessageLimit, cancellationToken);
@@ -147,7 +148,7 @@ public sealed class AssistantPipeline(
             grounding = SpokenGuidance + Environment.NewLine + Environment.NewLine + grounding;
         }
 
-        var history = BuildPrompt(systemPrompt, grounding, conversation.Messages, historyLimit, request.Message);
+        var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, request.Message);
 
         var buffer = new StringBuilder();
         var tokensIn = 0;

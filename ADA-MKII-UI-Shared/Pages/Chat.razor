@@ -10,12 +10,14 @@
 @inject ISpeechToTextService Stt
 @inject ITextToSpeechService Tts
 @inject ADA_MKII_UI_Shared.Services.VoicePreferences VoicePrefs
+@inject ADA_MKII_UI_Shared.Services.AssistantPresence Presence
 @inject IServerAddressProvider Server
 @inject IAuthClient Auth
 @inject ADA_MKII_UI_Shared.Services.SessionState Session
 @inject NavigationManager Navigation
 @inject ADA_MKII_UI_Shared.Services.TimeZoneState Zone
 @inject ADA_MKII_UI_Shared.Services.HandsFree HandsFree
+@inject ADA_MKII_UI_Shared.Services.ReminderSync Reminders
 
 <PageTitle>ADA</PageTitle>
 
@@ -55,6 +57,7 @@
 <div class="chat">
 
     <div class="chat-toolbar">
+        <PresenceLine />
         <button type="button" class="chat-new" @onclick="NewConversation" disabled="@(_busy || _turns.Count == 0)">
             New chat
         </button>
@@ -63,7 +66,15 @@
     <div class="chat-log" role="log" aria-live="polite">
         @if (_turns.Count == 0 && !_busy)
         {
-            <p class="chat-empty">Ask ADA something to get started.</p>
+            <div class="chat-empty">
+                <p>What do you need?</p>
+                <div class="chat-suggestions">
+                    @foreach (var suggestion in Suggestions)
+                    {
+                        <button type="button" class="settings-back" @onclick="() => AskAsync(suggestion)">@suggestion</button>
+                    }
+                </div>
+            </div>
         }
 
         @foreach (var turn in _turns)
@@ -139,7 +150,24 @@
     private Guid? _conversationId;
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _listenCts;
-    private VoiceSessionState _voice = VoiceSessionState.Idle;
+
+    /// <summary>This page's own voice state, shared with every presence dial on screen.</summary>
+    private VoiceSessionState _voice
+    {
+        get;
+        set
+        {
+            field = value;
+            Presence.Set(value);
+        }
+    }
+
+    private static readonly string[] Suggestions =
+    [
+        "Brief me on today",
+        "What is next on my calendar?",
+        "Do I need a coat?",
+    ];
 
     protected override Task OnInitializedAsync() => ConnectAsync();
 
@@ -231,8 +259,17 @@
         "update_event" => "Changing your calendar…",
         "cancel_event" => "Finding it in your calendar…",
         "forget" => "Finding that memory…",
+        "get_weather" => "Checking the weather…",
+        "get_briefing" => "Putting your briefing together…",
         _ => $"Running {tool}…",
     };
+
+    /// <summary>
+    /// Whether a tool alters events, by the naming the calendar tools share:
+    /// create_event, and any update_event or delete_event added later.
+    /// </summary>
+    private static bool ChangesCalendar(string? tool) =>
+        tool?.EndsWith("_event", StringComparison.Ordinal) == true;
 
     private static string RoleClass(ChatRole role) => role switch
     {
@@ -249,6 +286,12 @@
             // own submit also happens to reach us.
             await SendAsync();
         }
+    }
+
+    private async Task AskAsync(string message)
+    {
+        _draft = message;
+        await SendAsync();
     }
 
     private async Task SendAsync()
@@ -271,6 +314,8 @@
         _turns.Add(reply);
 
         _cts = new CancellationTokenSource();
+        Presence.Set(VoiceSessionState.Thinking);
+        var calendarTouched = false;
 
         try
         {
@@ -286,10 +331,13 @@
                         // Any prose means the tool phase is over for now.
                         reply.ActiveTool = null;
                         reply.Content += evt.Text;
+                        Presence.Set(VoiceSessionState.Thinking);
                         break;
 
                     case ChatStreamEvent.ToolType:
                         reply.ActiveTool = evt.Text;
+                        Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
+                        calendarTouched |= ChangesCalendar(evt.Text);
                         break;
 
                     case ChatStreamEvent.DoneType:
@@ -337,8 +385,13 @@
             _busy = false;
             _cts?.Dispose();
             _cts = null;
+            Presence.Set(VoiceSessionState.Idle);
             StateHasChanged();
         }
+
+        // Even after Stop or an error: the event may already have been saved. Not
+        // awaited until the end, so it does not hold up the spoken reply.
+        var reminders = calendarTouched ? Reminders.SyncAsync(CancellationToken.None) : Task.CompletedTask;
 
         // Speak the finished reply, not the deltas - synthesising fragments as
         // they stream produces stuttering nonsense.
@@ -352,6 +405,8 @@
             _voice = VoiceSessionState.Idle;
             StateHasChanged();
         }
+
+        await reminders;
     }
 
     private void Stop() => _cts?.Cancel();
