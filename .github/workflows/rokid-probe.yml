@@ -1,5 +1,5 @@
 name: Rokid probe
-# Temporary: lists what Rokid's phone kit offers, then is removed.
+# Temporary: checks how the kit packages into the app, then is removed.
 on:
   push:
     branches: [claude/project-thread-ijue3l]
@@ -10,24 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Contents
-        run: |
-          B=https://maven.rokid.com/repository/maven-public/com/rokid/cxr/client-l
-          curl -fsSL $B/maven-metadata.xml
-          for v in 1.0.4 1.1.2; do
-            mkdir -p $v/x $v/c && cd $v
-            curl -fsSL -O $B/$v/client-l-$v.aar; sha256sum *.aar; curl -fsSL $B/$v/client-l-$v.pom
-            unzip -qo client-l-$v.aar -d x; ls -R x | head -40; cat x/AndroidManifest.xml; cat x/proguard.txt || true
-            (cd c && unzip -qo ../x/classes.jar)
-            echo "### $v names a host app in"; grep -rlE 'sprite.(global.)?aiapp' c | head -40
-            cd ..
-          done
-      - name: Public API
-        run: |
-          cd 1.1.2/c
-          find . -name '*.class' | sort
-          for f in $(find . -name '*.class' | grep -E 'com/rokid/' | grep -vE 'Stub|Default|\$[0-9]+\.class|\$\$'); do javap -public -cp . $f; done
-      - name: How it finds the host app
-        run: |
-          cd 1.1.2/c
-          for f in $(find . -name 'ExternalAppClient.class' -o -name 'AuthorizationHelper.class' -o -name 'CXRLink.class'); do echo "#### $f"; javap -p -c -constants -cp . $f | grep -E '^  [a-z]|String |Method|: if|return|goto|const|bipush|sipush' | cut -c1-190; done
+      - run: |
+          B=https://maven.rokid.com/repository/maven-public/com/rokid/cxr/cxr-service-bridge
+          curl -fsSL -o b.aar $B/1.0-SNAPSHOT/cxr-service-bridge-1.0-20260715.121510-107.aar
+          sha256sum b.aar; unzip -l b.aar; unzip -p b.aar AndroidManifest.xml; curl -fsSL $B/1.0-SNAPSHOT/cxr-service-bridge-1.0-20260715.121510-107.pom | grep -A3 '<dependency>' || true
