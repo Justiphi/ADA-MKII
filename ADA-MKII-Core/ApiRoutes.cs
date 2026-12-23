@@ -81,6 +81,27 @@ public static class ApiRoutes
         public const string Providers = "/api/llm/providers";
     }
 
+    public static class Pc
+    {
+        public const string Base = "/api/pc";
+
+        /// <summary>How often the server proves the link is alive. Both ends depend on it.</summary>
+        public const int HeartbeatSeconds = 20;
+
+        public const string Status = $"{Base}/status";
+
+        public const string Approvals = $"{Base}/approvals";
+
+        public static string Approval(Guid id) => $"{Approvals}/{id}";
+
+        /// <summary>The companion's command stream (server-sent events).</summary>
+        public const string Connect = $"{Base}/connect";
+
+        public static string Claim(Guid commandId) => $"{Base}/commands/{commandId}/claim";
+
+        public static string Result(Guid commandId) => $"{Base}/commands/{commandId}/result";
+    }
+
     public static class Settings
     {
         public const string Base = "/api/settings";

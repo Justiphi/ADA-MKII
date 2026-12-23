@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Pc;
 using ADA_MKII_Core.Pipeline;
 using ADA_MKII_Core.Tools;
 using Microsoft.Extensions.Configuration;
@@ -42,6 +43,18 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddScoped<IAssistantTool, ListEventsTool>();
         services.AddScoped<IAssistantTool, RememberTool>();
         services.AddScoped<IAssistantTool, RecallTool>();
+
+        // PC control. The hub is the live connections and is shared; the service
+        // is per request, because it acts as whoever is signed in.
+        services.AddSingleton<PcHub>();
+        services.AddScoped<PcControlService>();
+        services.AddScoped<IPcControl>(provider => provider.GetRequiredService<PcControlService>());
+        services.AddScoped<IAssistantTool, PcOpenAppTool>();
+        services.AddScoped<IAssistantTool, PcMediaTool>();
+        services.AddScoped<IAssistantTool, PcFindFilesTool>();
+        services.AddScoped<IAssistantTool, PcOpenFileTool>();
+        services.AddScoped<IAssistantTool, PcOpenWebsiteTool>();
+        services.AddScoped<IAssistantTool, PcPowerTool>();
 
         return services;
     }

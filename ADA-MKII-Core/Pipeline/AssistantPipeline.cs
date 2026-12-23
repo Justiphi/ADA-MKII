@@ -4,6 +4,7 @@ using System.Text;
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Contracts;
 using ADA_MKII_Core.Logging;
+using ADA_MKII_Core.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -66,6 +67,13 @@ public sealed class AssistantPipeline(
         var budget = await ResolveLongAsync(SettingKeys.MonthlyTokenBudget, _defaults.MonthlyTokenBudget, cancellationToken);
         var endpoint = await ResolveEndpointAsync(cancellationToken);
         var toolsEnabled = await ResolveBoolAsync(SettingKeys.ToolsEnabled, true, cancellationToken);
+
+        // Withheld rather than offered and refused, so an account that never
+        // turned PC control on does not pay to describe it on every turn.
+        var pcEnabled = await ResolveBoolAsync(SettingKeys.PcControlEnabled, false, cancellationToken);
+        var offeredTools = tools.Definitions
+            .Where(t => pcEnabled || !t.Name.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal))
+            .ToList();
 
         // A provider the operator has since removed is refused rather than quietly
         // replaced: falling back would send this conversation to a company the
@@ -154,7 +162,7 @@ public sealed class AssistantPipeline(
                 // Stop offering tools on the final iteration, which forces the
                 // model to produce prose rather than asking for a call that
                 // would have nowhere to go.
-                Tools = toolsEnabled && iteration < MaxToolIterations ? tools.Definitions : [],
+                Tools = toolsEnabled && iteration < MaxToolIterations ? offeredTools : [],
             };
 
             var calls = new List<LlmToolCall>();

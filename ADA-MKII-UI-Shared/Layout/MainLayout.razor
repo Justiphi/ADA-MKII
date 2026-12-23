@@ -1,11 +1,13 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @using ADA_MKII_Core.Abstractions
+@using ADA_MKII_UI_Shared.Components
 @using ADA_MKII_UI_Shared.Services
 @inject SessionState Session
 @inject IAuthClient Auth
 @inject NavigationManager Navigation
 @inject ReminderSync Reminders
+@inject PcApprovals PcRequests
 
 <div class="ada-shell">
     <header class="ada-header">
@@ -28,6 +30,8 @@
             </div>
         }
     </header>
+
+    <PcApprovalPrompts />
 
     <main class="ada-main">
         @Body
@@ -70,6 +74,9 @@
 
         _remindersRequested = true;
 
+        // Something asked for on another device may still be waiting for a yes.
+        await PcRequests.RefreshAsync(CancellationToken.None);
+
         await Reminders.SyncIfStaleAsync(CancellationToken.None);
     }
 
@@ -79,6 +86,7 @@
     {
         await Auth.LogoutAsync(CancellationToken.None);
         Session.SignedOut();
+        PcRequests.Clear();
 
         // So that signing in again - as anyone - hands reminders over afresh.
         _remindersRequested = false;

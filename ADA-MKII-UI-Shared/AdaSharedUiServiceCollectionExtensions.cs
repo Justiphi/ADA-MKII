@@ -29,6 +29,9 @@ public static class AdaSharedUiServiceCollectionExtensions
         // elsewhere. Scoped, because it reads the signed-in account's calendar.
         services.AddScoped<ReminderSync>();
 
+        // PC requests waiting for approval, shown by the shell on every page.
+        services.AddScoped<PcApprovals>();
+
         // Pages date things against this rather than DateTimeOffset.UtcNow, per
         // the in-box TimeProvider convention. A head may already have registered
         // one, so do not displace it.

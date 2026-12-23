@@ -23,7 +23,7 @@ These are closed. Do not reopen them without an explicit instruction.
 |---|---|---|
 | **Linux strategy** | Blazor Hybrid + web head | MAUI has no official Linux desktop target. Razor components are authored once and hosted in a `BlazorWebView` on Windows/Android and in a Blazor Server head for Linux browsers. |
 | **Data topology** | All access via a self-hosted web API | Only the server holds SQL credentials and the EF `DbContext`. Nothing else is safe to ship to a phone. |
-| **Project count** | 8 | The original 5 plus `Server`, `Web`, `UI-Shared`. DTOs and the HTTP client SDK fold into Core rather than getting their own projects. |
+| **Project count** | 8 | The original 5 plus `Server`, `Web`, `UI-Shared`. DTOs and the HTTP client SDK fold into Core rather than getting their own projects. `DataManager` and `Companion` came later, each because it has to be a separate Windows program. |
 | **MAUI targets** | `net10.0-android` + `net10.0-windows10.0.19041.0` only | iOS and MacCatalyst are dropped — not required, and they cost build time and a Mac. |
 | **Existing sample UI** | Strip it | The MAUI project is currently the stock project/task-manager sample. Delete its content; keep `Resources/` (icons, fonts, splash). |
 | **Network + auth** | Public HTTPS + per-device bearer token | Reverse proxy with Let's Encrypt, long random token per device, rate limiting. |
@@ -40,6 +40,7 @@ These are closed. Do not reopen them without an explicit instruction.
 | `ADA-MKII-UI-Shared` | `Microsoft.NET.Sdk.Razor` | `net10.0` | Razor Class Library — every component, page and CSS. Shared by both UI heads. |
 | `ADA-MKII-UI` | `Microsoft.NET.Sdk.Razor` + `UseMaui` | `net10.0-android;net10.0-windows10.0.19041.0` | Blazor Hybrid host + device STT/TTS/SecureStorage. |
 | `ADA-MKII-Web` | `Microsoft.NET.Sdk.Web` | `net10.0` | Blazor Server head for Linux. Web Speech API interop. |
+| `ADA-MKII-Companion` | `Microsoft.NET.Sdk` + `UseWindowsForms` | `net10.0-windows` | Notification-area app on the user's own PC. Carries out what ADA asks, within what that PC's owner allowed. |
 | `ADA-MKII-Discord` | `Microsoft.NET.Sdk` (Worker) | `net10.0` | Discord.Net bot, text only. **Lowest priority.** |
 
 ### Reference edges
@@ -52,6 +53,7 @@ Server        → Core, API, Data
 UI-Shared     → Core
 UI (MAUI)     → Core, UI-Shared
 Web           → Core, UI-Shared
+Companion     → Core
 Discord       → Core
 ```
 
@@ -82,7 +84,7 @@ Discord       → Core
 powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/ada-dev/scripts/check-layering.ps1
 ```
 
-It exits non-zero on a violation, so it doubles as a CI gate. An EF Core or provider-SDK hit in `UI`, `Web`, `Discord` or `UI-Shared` is a layering violation, not a curiosity.
+It exits non-zero on a violation, so it doubles as a CI gate. An EF Core or provider-SDK hit in `UI`, `Web`, `Discord`, `Companion` or `UI-Shared` is a layering violation, not a curiosity.
 
 > **Operational commands** — migrations, running the heads, smoke-testing the API, and the causes of this repo's recurring build failures — are documented in the `ada-dev` skill at `.claude/skills/ada-dev/SKILL.md`. This file stays the source of truth for architecture; that one for procedure.
 
@@ -96,7 +98,8 @@ The single most load-bearing property of this design:
 
 ```
 MAUI (Win/Android) ─┐
-Web head (Linux)   ─┼─ HTTPS + bearer token ─→ ADA-MKII-Server ─┬─→ SQL Server (localhost only)
+Web head (Linux)   ─┤
+PC companion       ─┼─ HTTPS + bearer token ─→ ADA-MKII-Server ─┬─→ SQL Server (localhost only)
 Discord bot        ─┘                                           └─→ OpenAI / ElevenLabs / weather
 ```
 
@@ -113,7 +116,7 @@ Self-audit against these before finishing any change.
 1. **Core references no project.** Its only packages are `Microsoft.Extensions.{DependencyInjection,Logging,Options}.Abstractions` and `Microsoft.Extensions.Http[.Resilience]`.
 2. **Core defines every cross-project interface.** Implementations live in the project that owns the technology.
 3. **`Data` and `API` may be referenced only by `Server`** — plus `DataManager`, which references `Data`. That is the single deliberate exception: `DataManager` is a second server-side process, not a head, and it exists precisely to do what no client may. It therefore holds SQL credentials and **must only run somewhere trusted** — on the VPS, or over a VPN or SSH tunnel. Never install it on a shared or mobile device.
-4. **No head (`UI`, `Web`, `Discord`) may reference `Data`, `API`, or `Server`.**
+4. **No head (`UI`, `Web`, `Discord`, `Companion`) may reference `Data`, `API`, or `Server`.**
 5. **`UI-Shared` contains no platform-conditional code** (`#if ANDROID` / `#if WINDOWS`) and **must not reference `Microsoft.Maui.*`**. If it does, the Web head stops compiling — that is the enforcement mechanism, and it is a feature.
 6. **Only `Server` reads provider secrets.** Heads hold exactly one secret: the device bearer token.
 7. **EF entities are internal to `Data`** and never cross the wire. Stores return Core DTOs.
@@ -140,6 +143,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IMemoryStore` | `Create` / `ListRecent` / `Search` / `Delete` | `SqlMemoryStore` (Data), `HttpMemoryStore` (Core) |
 | `IWeatherProvider` | `GetForecastAsync(location, ct)`; null location means the account's setting | `OpenMeteoWeatherProvider` (API), `HttpWeatherProvider` (Core) |
 | `ILlmProviderCatalog` | `ListAsync(ct)`: names and suggested models only, never an address or key | `ConfiguredLlmProviderCatalog` (API), `HttpLlmProviderCatalog` (Core) |
+| `IPcControl` | Status, waiting approvals, `DecideAsync(id, approve, ct)`. **No way to issue a command** | `PcControlService` (Core, server-side), `HttpPcControl` (Core) |
 | `IWakeWordDetector` | `WaitForWakeWordAsync(ct)` — completes when the phrase is heard | `WhisperWakeWordDetector` (UI-Shared). Composed **only** by a head with no button to press; see the smart mirror below |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
@@ -222,6 +226,7 @@ Each head composes exactly:
 - **MAUI:** `AddAdaClient()` + `AddAdaSharedUi()` + `MauiSpeechToTextService` / `MauiTextToSpeechService` / `SecureStorageSecretStore`
 - **Web:** `AddAdaClient()` + `AddAdaSharedUi()` + `WebSpeechToTextService` / `WebSpeechSynthesisService`
 - **Discord:** `AddAdaClient()` + `Null*` speech services
+- **Companion:** `AddAdaClient()` + `ProtectedSessionStore` (DPAPI) + `WindowsDesktop`
 
 ## Cross-cutting conventions
 
@@ -303,6 +308,32 @@ Adding Azure Speech means writing one `ISpeechRecognitionEngine` and changing on
 
 On Windows, `SpeechToText.ListenAsync` can stall after emitting its first partial result rather than completing. Handle this inside `MauiSpeechToTextService`: accumulate partials from the `IProgress<string>` callback, apply a short `CancelAfter` grace period on Windows to force completion, and treat a `TaskCanceledException` with non-empty accumulated text as a successful recognition. Keep the quirk behind a named constant with an explanatory comment. Do not let it leak into `UI-Shared`.
 
+## PC control
+
+ADA can act on the user's Windows PC through `ADA-MKII-Companion`. Off by default, per account (`pc.enabled`); while it is off the `pc_*` tools are not even offered to the model.
+
+```
+phone: "open Notepad on my PC" → /api/chat → pc_open_app tool → PcHub ─SSE→ companion on the PC
+                                                                  ↑ claim, then result ↓
+```
+
+The companion dials out and holds an SSE stream open (`POST /api/pc/connect`), so nothing on the PC listens and no port is opened. `PcHub` is in memory: connections and waiting approvals do not survive a restart, on purpose. That assumes one server process; more than one would need shared state.
+
+**The safety rules, which any change here must keep:**
+
+1. **A closed list of actions** (`PcActions`). There is no "run a command" action and there must not be one: the model reads untrusted text, so anything it can call, a hostile web page or note can try to call.
+2. **The PC has the last word.** Allowed apps, folders and permissions live in a file on that PC and are edited only there. The server sees app names and permissions, never paths to programs, and cannot change any of it. `CommandRunner` re-checks everything the server already checked.
+3. **Risky actions ask every time** (`PcActions.AlwaysAsks`): opening a file or a website, sleep, restart, shut down. Neither side's settings can lower that to "allow". An unrecognised action counts as risky. Websites are on the list because an address chosen by the model can carry private text to whoever owns it.
+4. **Only a person can approve.** A risky tool call queues a request and returns at once, telling the model it has not happened. Approval is a separate authenticated request from the app. No tool can reach `IPcControl.DecideAsync`; do not add one, and do not let a spoken "yes" reach it by way of the model.
+5. **The prompt is written by the server** from the exact action and argument that will be sent, so the model cannot describe one thing and do another.
+6. **Claim before acting.** The companion asks whether a command is still wanted immediately before running it, and unclaimed commands are withdrawn after 8 seconds. Otherwise a shutdown sent to a sleeping PC would wait in a network buffer and hit whoever woke it. The claim is also what makes a revoked token take effect on an open stream.
+
+A page that runs a turn calls `PcApprovals.RefreshAsync` when the turn ends if any `pc_*` tool ran; `MainLayout` draws the prompt on every page. The mirror's layout deliberately does not, since anyone in the room could press it.
+
+Shutdown and restart use `shutdown.exe /t 0` without `/f`. Any longer delay makes Windows imply `/f`, which discards unsaved work.
+
+Setup is in `deploy/PC-COMPANION.md`.
+
 ## Solution hygiene
 
 | Item | Position |
@@ -352,6 +383,8 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     **Speech deliberately skips the browser here.** Chromium on Raspberry Pi OS cannot do speech recognition at all — distribution builds ship without the credentials Google's speech service needs — and the documented `/api/speech/*` fallback in the voice table above **does not exist**; it was never built. Since the web head runs *on* the Pi, it owns the microphone directly: ALSA in, `speech-dispatcher` out, Whisper in between, no audio leaving the device. `WhisperRecognitionEngine` moved from the MAUI head into `UI-Shared` for this, because both UI heads now need it and Core is not allowed a dependency like Whisper.net. Its `linux-arm64` binaries are why the Pi must run a 64-bit OS.
 
     **Only run this on hardware you physically control.** Anyone who can reach the page is that account, with no login. All of it is off by default: `Ada:Kiosk:DeviceToken`, `Ada:Speech:OnDevice` and `Ada:Speech:WakeWord:Enabled` are each opt-in, so every other head keeps browser speech, push-to-talk and a session that forgets. Runbook in `deploy/RASPBERRY-PI-MIRROR.md`. **No part of the speech path has run on a Pi** — this machine has neither one nor a microphone, so only the build and the non-voice mirror are verified.
+
+14. **PC companion — built, never run on real Windows.** `ADA-MKII-Companion` plus the server, tools, settings switch and approval prompts described under "PC control". The rules, the link and its failure cases were tested against the running server, and the shared UI in a browser. The real program was run under Wine 9: sign-in, encrypted token, permissions window, opening an app, finding a file and opening it after approval all worked. **Unproven, because Wine lacks them or cannot show them:** the installed-app list, lock, sleep, restart, shutdown, media keys reaching a player, folders kept in OneDrive, and starting with Windows. No real model has called the `pc_*` tools either.
 
 ## Risks and standing rules
 
