@@ -4,6 +4,7 @@
 @using ADA_MKII_UI_Shared.Components
 @inherits AuthenticatedPage
 @inject ICalendarStore Store
+@inject ADA_MKII_UI_Shared.Services.ReminderSync Reminders
 
 <PageTitle>Calendar — ADA</PageTitle>
 
@@ -226,6 +227,7 @@
             _count = null;
 
             await ReloadAsync();
+            await Reminders.SyncAsync(CancellationToken.None);
         }
         catch (ADA_MKII_Core.Client.AdaUnreachableException)
         {
@@ -245,6 +247,7 @@
         {
             await Store.CancelOccurrenceAsync(occurrence.EventId, occurrence.StartsUtc, CancellationToken.None);
             await ReloadAsync();
+            await Reminders.SyncAsync(CancellationToken.None);
         }
         catch (ADA_MKII_Core.Client.AdaUnreachableException)
         {
@@ -264,6 +267,7 @@
         {
             await Store.DeleteAsync(occurrence.EventId, CancellationToken.None);
             await ReloadAsync();
+            await Reminders.SyncAsync(CancellationToken.None);
         }
         catch (ADA_MKII_Core.Client.AdaUnreachableException)
         {
