@@ -42,6 +42,9 @@ public sealed class ReminderSync(
     /// <summary>How many reminders the device is currently holding, as of that sync.</summary>
     public int ScheduledCount { get; private set; }
 
+    private Task<bool>? _running;
+    private bool _changedWhileRunning;
+
     /// <summary>
     /// Syncs only if the last one is stale. Called from the layout, which renders
     /// on every navigation - without the throttle, moving between pages would
@@ -64,7 +67,61 @@ public sealed class ReminderSync(
     /// ordinary and must leave the already-scheduled reminders alone rather than
     /// clearing them. Returns false when nothing was changed.
     /// </summary>
-    public async Task<bool> SyncAsync(CancellationToken cancellationToken)
+    /// <remarks>
+    /// Call this after anything that changes the calendar, or the change gets no
+    /// reminder until the app is next started. Calls that overlap share one sync,
+    /// which goes round again to pick up the later change: two running at once
+    /// would each clear the reminders the other had just set. Callers are on the
+    /// renderer's single-threaded context, so no lock is needed.
+    /// </remarks>
+    public Task<bool> SyncAsync(CancellationToken cancellationToken)
+    {
+        if (_running is { IsCompleted: false } running)
+        {
+            _changedWhileRunning = true;
+            return running;
+        }
+
+        return _running = SyncUntilCurrentAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Removes every pending reminder. Called on sign-out: they carry the titles
+    /// of that account's events, and whoever signs in next must get their own.
+    /// </summary>
+    public async Task ClearAsync(CancellationToken cancellationToken)
+    {
+        if (!scheduler.IsSupported)
+        {
+            return;
+        }
+
+        if (_running is { IsCompleted: false } running)
+        {
+            await running;
+        }
+
+        await scheduler.SyncAsync([], cancellationToken);
+
+        ScheduledCount = 0;
+        LastSyncedUtc = null;
+    }
+
+    private async Task<bool> SyncUntilCurrentAsync(CancellationToken cancellationToken)
+    {
+        bool synced;
+
+        do
+        {
+            _changedWhileRunning = false;
+            synced = await SyncOnceAsync(cancellationToken);
+        }
+        while (_changedWhileRunning);
+
+        return synced;
+    }
+
+    private async Task<bool> SyncOnceAsync(CancellationToken cancellationToken)
     {
         if (!scheduler.IsSupported)
         {

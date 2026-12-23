@@ -91,6 +91,8 @@
         // So that signing in again - as anyone - hands reminders over afresh.
         _remindersRequested = false;
         Navigation.NavigateTo("/login");
+
+        await Reminders.ClearAsync(CancellationToken.None);
     }
 
     public void Dispose() => Session.Changed -= OnSessionChanged;
