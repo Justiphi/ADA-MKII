@@ -8,8 +8,7 @@
 @inject ICalendarStore Calendar
 @inject INoteStore Notes
 @inject IWeatherProvider Weather
-@inject IAssistantPipeline Pipeline
-@inject IServiceProvider Services
+@inject ADA_MKII_UI_Shared.Services.HandsFree HandsFree
 
 <PageTitle>ADA</PageTitle>
 
@@ -89,11 +88,11 @@
 
     </div>
 
-    @if (_voice is not null)
+    @if (Spoken is { } spoken)
     {
         @* Present only while something is actually happening, so the glass stays
            clean when the mirror is just a mirror. *@
-        <div class="mirror-voice">@_voice</div>
+        <div class="mirror-voice">@spoken</div>
     }
 
 </div>
@@ -116,25 +115,28 @@
     /// <summary>How long an answer stays on the glass before the mirror clears itself.</summary>
     private static readonly TimeSpan AnswerLinger = TimeSpan.FromSeconds(12);
 
-    /// <summary>
-    /// A ceiling on one spoken request. There is no stop button, so something has
-    /// to end the recording.
-    /// </summary>
-    private static readonly TimeSpan UtteranceLimit = TimeSpan.FromSeconds(12);
-
-    private static readonly System.Globalization.CultureInfo Culture =
-        System.Globalization.CultureInfo.GetCultureInfo("en-US");
-
     private IReadOnlyList<EventOccurrenceDto> _today = [];
     private IReadOnlyList<NoteDto> _notes = [];
     private WeatherDto? _weather;
 
     private DateTimeOffset _now;
 
-    /// <summary>What the mirror is doing out loud, or null when it is idle.</summary>
-    private string? _voice;
+    private ITimer? _clear;
+    private bool _clean = true;
+    private VoiceSessionState _lastState;
 
-    private Guid? _conversationId;
+    /// <summary>What the mirror is doing out loud, or null when it is idle.</summary>
+    private string? Spoken => HandsFree.Session switch
+    {
+        { Error: { } error } => error,
+        { IsOn: false } => null,
+        { Preparing: { } preparing } => preparing,
+        { State: VoiceSessionState.Listening } session => session.Reply ?? "Listening…",
+        { State: VoiceSessionState.Thinking } session => session.Heard,
+        { State: VoiceSessionState.Speaking } session => session.Reply,
+        { Reply: { } reply } when !_clean => reply,
+        _ => null,
+    };
 
     private PeriodicTimer? _clock;
     private PeriodicTimer? _refresh;
@@ -174,152 +176,49 @@
 
         _ = RunClockAsync(_loops.Token);
         _ = RunRefreshAsync(_loops.Token);
-        _ = RunVoiceAsync(_loops.Token);
+
+        HandsFree.Session.Changed += OnVoiceChanged;
     }
 
     /// <summary>
-    /// Wake, listen, answer, repeat.
-    ///
-    /// The three services are resolved optionally rather than injected: a mirror
-    /// with no microphone is an ordinary configuration, and every other head
-    /// composes no wake-word detector at all. Missing pieces simply mean this
-    /// loop never starts.
+    /// A mirror has no button to press, so it listens from the moment it is up, if
+    /// it was configured to listen at all.
     /// </summary>
-    private async Task RunVoiceAsync(CancellationToken cancellationToken)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var detector = Services.GetService(typeof(IWakeWordDetector)) as IWakeWordDetector;
-        var listener = Services.GetService(typeof(ISpeechToTextService)) as ISpeechToTextService;
-        var speaker = Services.GetService(typeof(ITextToSpeechService)) as ITextToSpeechService;
+        await base.OnAfterRenderAsync(firstRender);
 
-        if (detector is not { IsSupported: true } || listener is not { IsSupported: true })
+        if (Ready && !Unreachable)
         {
-            return;
-        }
-
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            try
-            {
-                await SetVoiceAsync(null);
-
-                if (!await detector.WaitForWakeWordAsync(cancellationToken))
-                {
-                    return;
-                }
-
-                await SetVoiceAsync("Listening…");
-
-                var heard = await ListenAsync(listener, cancellationToken);
-
-                if (string.IsNullOrWhiteSpace(heard))
-                {
-                    continue;
-                }
-
-                await SetVoiceAsync(heard);
-
-                var reply = await AskAsync(heard, cancellationToken);
-
-                if (!string.IsNullOrWhiteSpace(reply))
-                {
-                    await SetVoiceAsync(reply);
-
-                    if (speaker is { IsSupported: true })
-                    {
-                        await speaker.SpeakAsync(reply, cancellationToken);
-                    }
-
-                    // Leave the answer on the glass briefly, then clear it. A
-                    // mirror that keeps the last thing it said forever stops
-                    // being a mirror.
-                    await Task.Delay(AnswerLinger, cancellationToken);
-                }
-
-                // The calendar or notes may have changed as a result of the turn.
-                await ReloadAsync();
-                await InvokeAsync(StateHasChanged);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex) when (ex is ADA_MKII_Core.Client.AdaUnreachableException
-                or ADA_MKII_Core.Client.AdaApiException)
-            {
-                // Nobody is here to retry, so say so briefly and go back to
-                // waiting rather than ending the loop.
-                await SetVoiceAsync("I could not reach the server.");
-                await Task.Delay(AnswerLinger, CancellationToken.None);
-            }
+            await HandsFree.StartIfAutomaticAsync(CancellationToken.None);
         }
     }
 
-    /// <summary>
-    /// Records until the speaker stops, and returns what was said.
-    ///
-    /// The listen is bounded by <see cref="UtteranceLimit"/> because there is no
-    /// button to end it: cancelling the token is what stops the recording, and
-    /// the engine transcribes whatever was captured up to that point.
-    /// </summary>
-    private static async Task<string?> ListenAsync(
-        ISpeechToTextService listener,
-        CancellationToken cancellationToken)
+    private void OnVoiceChanged() => _ = InvokeAsync(async () =>
     {
-        using var utterance = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var state = HandsFree.Session.State;
+        var finished = _lastState is VoiceSessionState.Speaking && state is not VoiceSessionState.Speaking;
 
-        utterance.CancelAfter(UtteranceLimit);
+        _lastState = state;
 
-        string? text = null;
-
-        await foreach (var partial in listener.ListenAsync(Culture, utterance.Token))
+        if (state != VoiceSessionState.Idle)
         {
-            if (partial.IsFinal)
-            {
-                text = partial.Text;
-            }
+            _clean = false;
         }
 
-        return text;
-    }
-
-    /// <summary>Runs one turn through the pipeline and returns the prose.</summary>
-    private async Task<string> AskAsync(string message, CancellationToken cancellationToken)
-    {
-        var reply = new System.Text.StringBuilder();
-
-        var request = new ChatRequest(_conversationId, message) { TimeZoneId = Zone.Id };
-
-        await foreach (var evt in Pipeline.RunAsync(request, cancellationToken))
+        if (finished)
         {
-            switch (evt.Type)
-            {
-                case ChatStreamEvent.DeltaType:
-                    reply.Append(evt.Text);
-                    break;
+            // Leave the answer on the glass briefly, then clear it. A mirror that
+            // keeps the last thing it said forever stops being a mirror.
+            _clear?.Dispose();
+            _clear = Clock.CreateTimer(_ => _ = InvokeAsync(() => { _clean = true; StateHasChanged(); }), null, AnswerLinger, Timeout.InfiniteTimeSpan);
 
-                case ChatStreamEvent.ToolType:
-                    await SetVoiceAsync("…");
-                    break;
-
-                case ChatStreamEvent.DoneType:
-                    // Kept so the mirror holds one thread of conversation rather
-                    // than starting afresh every time it is spoken to.
-                    _conversationId = evt.ConversationId ?? _conversationId;
-                    break;
-
-                default:
-                    break;
-            }
+            // The calendar or notes may have changed as a result of the turn.
+            await ReloadAsync();
         }
 
-        return reply.ToString().Trim();
-    }
-
-    private async Task SetVoiceAsync(string? text)
-    {
-        _voice = text;
-        await InvokeAsync(StateHasChanged);
-    }
+        StateHasChanged();
+    });
 
     private async Task RunClockAsync(CancellationToken cancellationToken)
     {
@@ -364,6 +263,8 @@
 
     public void Dispose()
     {
+        HandsFree.Session.Changed -= OnVoiceChanged;
+        _clear?.Dispose();
         _loops?.Cancel();
         _loops?.Dispose();
         _clock?.Dispose();

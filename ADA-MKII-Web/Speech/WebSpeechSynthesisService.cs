@@ -22,10 +22,14 @@ public sealed class WebSpeechSynthesisService(WebSpeechModule module) : ITextToS
         {
             var speech = await module.GetAsync(cancellationToken);
 
-            // Returns as soon as the utterance is queued, not when it finishes.
-            // The UI treats speaking as fire-and-forget; the user can always
-            // interrupt by starting a new listen, which cancels playback.
+            // Completes when playback does. The token matters even where it is never
+            // cancelled: without one, interop gives up after a minute.
             await speech.InvokeVoidAsync("speak", cancellationToken, text);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelling abandons the call, not the sound.
+            await StopAsync();
         }
         catch (JSDisconnectedException)
         {

@@ -11,6 +11,12 @@ public sealed record ChatRequest(Guid? ConversationId, string Message)
     /// Without this, "remind me tomorrow at 3" cannot be resolved.
     /// </summary>
     public string? TimeZoneId { get; init; }
+
+    /// <summary>
+    /// The message was spoken and the reply will be read aloud, so it should be
+    /// short, plain and free of formatting.
+    /// </summary>
+    public bool IsSpoken { get; init; }
 }
 
 /// <summary>

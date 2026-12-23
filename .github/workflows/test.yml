@@ -1,0 +1,45 @@
+name: Test
+
+# Runs the tests, including speech recognition on real recordings with the same
+# model the apps download. On Linux, because it is quicker than the full build.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ADA_SPEECH_MODELS: ${{ github.workspace }}/.speech
+      ADA_SPEECH_HUMAN: ${{ github.workspace }}/.speech/jfk.wav
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: .speech
+          key: speech-base-v1
+
+      # Public domain: President Kennedy's inaugural address, 1961.
+      - name: Fetch a recording of a person
+        run: |
+          mkdir -p .speech
+          [ -f .speech/jfk.wav ] || curl -fsSL -o .speech/jfk.wav https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.7.6/samples/jfk.wav
+
+      - name: Test
+        run: dotnet run --project tests/ADA-MKII-Core.Tests -- -showliveoutput

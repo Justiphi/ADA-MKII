@@ -60,6 +60,9 @@ public static class SettingKeys
     /// <summary>Master switch for voice input and spoken replies.</summary>
     public const string VoiceEnabled = "voice.enabled";
 
+    /// <summary>What wakes ADA when listening hands-free. Blank uses the device's default.</summary>
+    public const string WakePhrase = "voice.wakePhrase";
+
     /// <summary>
     /// Which engine handles speech. See <see cref="SpeechProviders"/>. Defaults to
     /// the platform's own: it is free, lower latency, and keeps audio on the device.

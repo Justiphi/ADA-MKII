@@ -15,6 +15,7 @@
 @inject ADA_MKII_UI_Shared.Services.SessionState Session
 @inject NavigationManager Navigation
 @inject ADA_MKII_UI_Shared.Services.TimeZoneState Zone
+@inject ADA_MKII_UI_Shared.Services.HandsFree HandsFree
 
 <PageTitle>ADA</PageTitle>
 
@@ -225,6 +226,11 @@
         "list_events" => "Checking your calendar…",
         "remember" => "Committing that to memory…",
         "recall" => "Remembering…",
+        "update_note" => "Changing the note…",
+        "delete_note" => "Finding the note…",
+        "update_event" => "Changing your calendar…",
+        "cancel_event" => "Finding it in your calendar…",
+        "forget" => "Finding that memory…",
         _ => $"Running {tool}…",
     };
 
@@ -351,11 +357,17 @@
     private void Stop() => _cts?.Cancel();
 
     /// <summary>
-    /// Push-to-talk. Deliberately not a wake word: always-on listening costs
-    /// battery and false triggers, and is not worth it yet - see CLAUDE.md.
+    /// Push-to-talk, for when hands-free listening is off.
     /// </summary>
     private async Task ToggleListenAsync()
     {
+        // There is one microphone, and hands-free listening already has it.
+        if (HandsFree.Session.IsOn)
+        {
+            HandsFree.Session.Attend();
+            return;
+        }
+
         if (_voice == VoiceSessionState.Listening)
         {
             await _listenCts!.CancelAsync();

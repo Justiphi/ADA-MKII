@@ -1,6 +1,9 @@
+using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Speech;
 using ADA_MKII_UI_Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace ADA_MKII_UI_Shared;
 
@@ -35,8 +38,19 @@ public static class AdaSharedUiServiceCollectionExtensions
         // one, so do not displace it.
         services.TryAddSingleton(TimeProvider.System);
 
-        // Phase 5 registers voice session state here. Speech implementations
-        // themselves are supplied by each head, never by this project.
+        // Hands-free conversation. Speech implementations themselves are supplied
+        // by each head, never by this project. The pipeline is resolved per turn
+        // because a typed client keeps the server address it was created with, and
+        // this session outlives a change of address.
+        services.AddScoped(provider => new HandsFreeSession(
+            provider.GetRequiredService<IUtteranceSource>(),
+            provider.GetRequiredService<ITextToSpeechService>(),
+            provider.GetRequiredService<IAssistantPipeline>,
+            provider.GetRequiredService<IHandsFreeHost>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<HandsFreeSession>>()));
+        services.AddScoped<HandsFree>();
+
         return services;
     }
 }

@@ -9,6 +9,7 @@
 @inject ILlmProviderCatalog ProviderCatalog
 @inject ISpeechToTextService Stt
 @inject ITextToSpeechService Tts
+@inject HandsFree HandsFree
 @inject NavigationManager Navigation
 
 <PageTitle>Settings — ADA</PageTitle>
@@ -60,6 +61,43 @@
                     </span>
                 </label>
             </fieldset>
+
+            @if (HandsFree.Session.IsSupported)
+            {
+                <label class="settings-row">
+                    <span>
+                        <span class="settings-label">Wake phrase</span>
+                        <span class="settings-hint">
+                            What you say to get ADA's attention when hands-free is on. Two or more words work
+                            best, because short names are easily misheard. Changes apply the next time you
+                            turn hands-free on.
+                        </span>
+                        <input class="login-input settings-input" value="@HandsFree.Phrase"
+                               @onchange="OnWakePhraseChangedAsync" disabled="@(!Voice.Enabled || _saving)" />
+                    </span>
+                </label>
+
+                @if (HandsFree.Host.CanEdit)
+                {
+                    <label class="settings-row">
+                        <input type="checkbox" checked="@HandsFree.Host.StartAutomatically"
+                               @onchange="@(args => HandsFree.Host.StartAutomatically = args.Value is true)"
+                               disabled="@(!Voice.Enabled)" />
+                        <span>
+                            <span class="settings-label">Start hands-free when ADA opens</span>
+                            <span class="settings-hint">
+                                On this device only. Listening continues with the screen off, which uses battery,
+                                until you press Stop in the notification.
+                            </span>
+                        </span>
+                    </label>
+                }
+
+                <p class="settings-hint">
+                    In a browser, hands-free sends everything the microphone hears to the browser maker's
+                    speech service while it is on. In the ADA app, it stays on the device.
+                </p>
+            }
 
             <div class="settings-status">
                 <p>Recognition on this device: <strong>@(Stt.IsSupported ? "available" : "not available")</strong></p>
@@ -324,6 +362,9 @@
 
     private async Task OnEnabledChangedAsync(ChangeEventArgs args) =>
         await SaveAsync(() => Voice.SetEnabledAsync(args.Value is true, CancellationToken.None));
+
+    private async Task OnWakePhraseChangedAsync(ChangeEventArgs args) =>
+        await SaveAsync(() => Voice.SetWakePhraseAsync(args.Value as string ?? string.Empty, CancellationToken.None));
 
     private async Task SaveModelAsync()
     {

@@ -1,0 +1,119 @@
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Speech
+@using ADA_MKII_UI_Shared.Services
+@implements IDisposable
+@inject HandsFree HandsFree
+@inject SessionState Account
+@inject VoicePreferences Voice
+@inject AssistantPresence Presence
+
+@* The hands-free conversation, on every page. It only watches: listening carries
+   on in HandsFreeSession whether or not this is on screen. *@
+
+@if (Account.IsSignedIn && Session.IsSupported && Voice.Enabled)
+{
+    <section class="handsfree @(Session.IsOn ? "on" : string.Empty)" aria-label="Hands-free">
+
+        <button type="button" class="handsfree-toggle" aria-pressed="@(Session.IsOn ? "true" : "false")" @onclick="ToggleAsync">
+            @(Session.IsOn ? "Stop listening" : "Hands-free")
+        </button>
+
+        <p class="handsfree-status" role="status">@Status</p>
+
+        @if (Session.IsOn && Session.State is VoiceSessionState.Thinking or VoiceSessionState.Speaking)
+        {
+            <button type="button" class="handsfree-interrupt" @onclick="Session.Attend">Interrupt</button>
+        }
+
+        @if (Session.IsOn && Session.Heard is { } heard)
+        {
+            <p class="handsfree-said"><span>You</span> @heard</p>
+        }
+
+        @if (Session.IsOn && Session.Reply is { } reply)
+        {
+            <p class="handsfree-said"><span>ADA</span> @reply</p>
+        }
+
+        @if (Session.Error is { } error)
+        {
+            <p class="handsfree-error" role="alert">@error</p>
+        }
+    </section>
+}
+
+@code {
+    private bool _wasOn;
+
+    private HandsFreeSession Session => HandsFree.Session;
+
+    private string Status => Session switch
+    {
+        { IsOn: false } => $"Turn on, then say \u201c{HandsFree.Phrase}\u201d.",
+        { Preparing: { } preparing } => preparing,
+        { State: VoiceSessionState.Listening } => "Listening\u2026",
+        { State: VoiceSessionState.Thinking } => "Thinking\u2026",
+        { State: VoiceSessionState.Speaking } => "Speaking\u2026",
+        _ => $"Say \u201c{Session.Phrase}\u201d.",
+    };
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnSessionChanged;
+        Account.Changed += OnAccountChanged;
+        Voice.Changed += Refresh;
+    }
+
+    /// <summary>
+    /// Every render, not only the first: a restored sign-in arrives some time after
+    /// that. HandsFree sees to it that this happens once.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Account.IsSignedIn && Voice.Enabled)
+        {
+            try
+            {
+                await HandsFree.StartIfAutomaticAsync(CancellationToken.None);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The page closed while it was starting.
+            }
+        }
+    }
+
+    private Task ToggleAsync() =>
+        Session.IsOn ? Session.StopAsync() : HandsFree.StartAsync(CancellationToken.None);
+
+    private void OnSessionChanged()
+    {
+        // Nothing is said while off, so that the chat page's own states stand.
+        if (Session.IsOn || _wasOn)
+        {
+            _wasOn = Session.IsOn;
+            Presence.Set(Session.State, Session.IsOn && Session.State == VoiceSessionState.Idle ? Status : null);
+        }
+
+        Refresh();
+    }
+
+    private void OnAccountChanged()
+    {
+        if (!Account.IsSignedIn && Session.IsOn)
+        {
+            _ = Session.StopAsync();
+        }
+
+        Refresh();
+    }
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Session.Changed -= OnSessionChanged;
+        Account.Changed -= OnAccountChanged;
+        Voice.Changed -= Refresh;
+    }
+}

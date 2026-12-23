@@ -18,6 +18,9 @@ public sealed class VoicePreferences(ISettingsStore settings)
 
     public string Provider { get; private set; } = SpeechProviders.Default;
 
+    /// <summary>What the user calls ADA by, or null for the device's default.</summary>
+    public string? WakePhrase { get; private set; }
+
     public bool UseNativeSpeech => Provider == SpeechProviders.Native;
 
     public event Action? Changed;
@@ -34,6 +37,9 @@ public sealed class VoicePreferences(ISettingsStore settings)
         var enabled = await settings.GetAsync<string>(SettingKeys.VoiceEnabled, cancellationToken);
         var provider = await settings.GetAsync<string>(SettingKeys.SpeechProvider, cancellationToken);
 
+        var phrase = await settings.GetAsync<string>(SettingKeys.WakePhrase, cancellationToken);
+
+        WakePhrase = string.IsNullOrWhiteSpace(phrase) ? null : phrase.Trim();
         Enabled = !string.Equals(enabled, "false", StringComparison.OrdinalIgnoreCase);
         Provider = provider is SpeechProviders.Server ? SpeechProviders.Server : SpeechProviders.Default;
 
@@ -45,6 +51,15 @@ public sealed class VoicePreferences(ISettingsStore settings)
     {
         Enabled = enabled;
         await settings.SetAsync(SettingKeys.VoiceEnabled, enabled ? "true" : "false", cancellationToken);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Takes effect the next time listening starts.</summary>
+    public async Task SetWakePhraseAsync(string phrase, CancellationToken cancellationToken)
+    {
+        var trimmed = phrase.Trim();
+        await settings.SetAsync(SettingKeys.WakePhrase, trimmed, cancellationToken);
+        WakePhrase = trimmed.Length == 0 ? null : trimmed;
         Changed?.Invoke();
     }
 

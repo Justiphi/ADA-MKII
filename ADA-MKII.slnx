@@ -10,4 +10,7 @@
   <Project Path="ADA-MKII-UI/ADA-MKII-UI.csproj">
     <Deploy Solution="Debug|*" />
   </Project>
+  <Folder Name="/tests/">
+    <Project Path="tests/ADA-MKII-Core.Tests/ADA-MKII-Core.Tests.csproj" />
+  </Folder>
 </Solution>

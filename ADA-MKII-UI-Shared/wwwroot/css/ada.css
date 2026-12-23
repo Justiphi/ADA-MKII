@@ -1187,3 +1187,62 @@ body {
     font-size: 2.8vmin;
     font-weight: 300;
 }
+
+/* Hands-free voice: a strip under the header, on every page. */
+
+.handsfree {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.8rem;
+    padding: 0.5rem 1rem;
+    background-color: var(--ada-surface);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.9rem;
+}
+
+.handsfree p {
+    margin: 0;
+}
+
+.handsfree-toggle,
+.handsfree-interrupt {
+    /* Pressed in a hurry, on a phone, possibly without looking. */
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 1px solid var(--ada-accent);
+    border-radius: 999px;
+    background: none;
+    color: var(--ada-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.handsfree.on .handsfree-toggle {
+    background-color: var(--ada-accent);
+    color: var(--ada-bg);
+}
+
+.handsfree-status {
+    color: var(--ada-muted);
+}
+
+.handsfree-said {
+    flex-basis: 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+
+.handsfree-said span {
+    color: var(--ada-muted);
+    margin-right: 0.4rem;
+}
+
+.handsfree-error {
+    flex-basis: 100%;
+    color: #ff8f8f;
+}

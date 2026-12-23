@@ -33,7 +33,8 @@ public interface ISpeechRecognitionEngine
     /// before the first transcription so a long one-off cost is not paid inside
     /// what the user experiences as "recognising".
     /// </summary>
-    Task<bool> PrepareAsync(IProgress<string>? progress, CancellationToken cancellationToken);
+    /// <exception cref="SpeechUnavailableException">It could not be made ready.</exception>
+    Task PrepareAsync(IProgress<string>? progress, CancellationToken cancellationToken);
 
     /// <summary>
     /// Transcribes 16 kHz mono PCM WAV audio. Yields interim results first when
@@ -43,20 +44,4 @@ public interface ISpeechRecognitionEngine
         Stream wavPcm16k,
         CultureInfo culture,
         CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// Microphone capture, supplied by the head because it is inherently platform
-/// work. Produces 16 kHz mono PCM WAV, which is what recognition engines expect.
-/// </summary>
-public interface IAudioCapture
-{
-    bool IsSupported { get; }
-
-    Task<bool> RequestPermissionAsync(CancellationToken cancellationToken);
-
-    Task StartAsync(CancellationToken cancellationToken);
-
-    /// <summary>Stops recording and returns the captured audio. Caller owns the stream.</summary>
-    Task<Stream?> StopAsync(CancellationToken cancellationToken);
 }

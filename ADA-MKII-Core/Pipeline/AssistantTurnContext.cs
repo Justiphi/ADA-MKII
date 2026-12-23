@@ -19,6 +19,12 @@ public sealed class AssistantTurnContext(TimeProvider clock)
     /// <summary>The user's zone. UTC until the turn sets otherwise.</summary>
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
 
+    /// <summary>
+    /// What ADA said last in this conversation, or null at its start. Tools that
+    /// delete things use it to check that a confirmation answers a question.
+    /// </summary>
+    public string? PreviousReply { get; set; }
+
     /// <summary>Now, as an absolute instant.</summary>
     public DateTimeOffset Now => clock.GetUtcNow();
 
