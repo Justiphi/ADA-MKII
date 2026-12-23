@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1051
 using ADA_MKII_Core.Speech;
 using Whisper.net;
 using Xunit;
