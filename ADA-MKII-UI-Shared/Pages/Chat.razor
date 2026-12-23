@@ -16,6 +16,7 @@
 @inject ADA_MKII_UI_Shared.Services.SessionState Session
 @inject NavigationManager Navigation
 @inject ADA_MKII_UI_Shared.Services.TimeZoneState Zone
+@inject ADA_MKII_UI_Shared.Services.ReminderSync Reminders
 
 <PageTitle>ADA</PageTitle>
 
@@ -257,6 +258,13 @@
         _ => $"Running {tool}…",
     };
 
+    /// <summary>
+    /// Whether a tool alters events, by the naming the calendar tools share:
+    /// create_event, and any update_event or delete_event added later.
+    /// </summary>
+    private static bool ChangesCalendar(string? tool) =>
+        tool?.EndsWith("_event", StringComparison.Ordinal) == true;
+
     private static string RoleClass(ChatRole role) => role switch
     {
         ChatRole.User => "user",
@@ -301,6 +309,7 @@
 
         _cts = new CancellationTokenSource();
         Presence.Set(VoiceSessionState.Thinking);
+        var calendarTouched = false;
 
         try
         {
@@ -322,6 +331,7 @@
                     case ChatStreamEvent.ToolType:
                         reply.ActiveTool = evt.Text;
                         Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
+                        calendarTouched |= ChangesCalendar(evt.Text);
                         break;
 
                     case ChatStreamEvent.DoneType:
@@ -373,6 +383,10 @@
             StateHasChanged();
         }
 
+        // Even after Stop or an error: the event may already have been saved. Not
+        // awaited until the end, so it does not hold up the spoken reply.
+        var reminders = calendarTouched ? Reminders.SyncAsync(CancellationToken.None) : Task.CompletedTask;
+
         // Speak the finished reply, not the deltas - synthesising fragments as
         // they stream produces stuttering nonsense.
         if (Tts.IsSupported && VoicePrefs.Enabled && _error is null && reply.Content.Length > 0)
@@ -385,6 +399,8 @@
             _voice = VoiceSessionState.Idle;
             StateHasChanged();
         }
+
+        await reminders;
     }
 
     private void Stop() => _cts?.Cancel();
