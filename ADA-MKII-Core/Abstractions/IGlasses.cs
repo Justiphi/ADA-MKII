@@ -43,14 +43,17 @@ public interface IGlasses
     event Action? Changed;
 
     /// <summary>
-    /// Connects, asking the user for approval if they have not given it. Returns
+    /// Connects, or once connected reopens ADA on the lens, asking the user for approval if they have not given it. Returns
     /// once that is settled; <see cref="State"/> says how it is going after that.
     /// The connection is restored by itself when the glasses come back, and the
     /// next time ADA opens, until <see cref="DisconnectAsync"/>.
     /// </summary>
     Task ConnectAsync(CancellationToken cancellationToken);
 
-    /// <summary>Reconnects if the user connected before and never disconnected. Never prompts.</summary>
+    /// <summary>
+    /// Reconnects if the user connected before and never disconnected. Asks again
+    /// only if their approval has been withdrawn.
+    /// </summary>
     Task RestoreAsync(CancellationToken cancellationToken);
 
     Task DisconnectAsync(CancellationToken cancellationToken);

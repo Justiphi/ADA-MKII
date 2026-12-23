@@ -36,6 +36,11 @@
             }
             else
             {
+                @if (Lens.State == GlassesState.Waiting)
+                {
+                    <button type="button" class="composer-button" @onclick="ConnectAsync" disabled="@_busy">Open again</button>
+                }
+
                 <button type="button" class="settings-back" @onclick="DisconnectAsync" disabled="@_busy">Disconnect</button>
             }
         </section>

@@ -8,9 +8,22 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - run: |
-          B=https://maven.rokid.com/repository/maven-public/com/rokid/cxr/cxr-service-bridge
-          curl -fsSL -o b.aar $B/1.0-SNAPSHOT/cxr-service-bridge-1.0-20260715.121510-107.aar
-          sha256sum b.aar; unzip -l b.aar; unzip -p b.aar AndroidManifest.xml; curl -fsSL $B/1.0-SNAPSHOT/cxr-service-bridge-1.0-20260715.121510-107.pom | grep -A3 '<dependency>' || true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet workload install maui-android
+      - run: dotnet build ADA-MKII-UI -f net10.0-android -p:EmbedAssembliesIntoApk=true
+      - if: always()
+        run: |
+          cd ADA-MKII-UI
+          find obj -name '*RokidLink*' | head
+          cat obj/Debug/net10.0-android/android/AndroidManifest.xml || true
+          A=$(find bin -name '*-Signed.apk' | head -1); ls -l $A; unzip -l $A | grep -E 'cxr|caps|flora|mutils'
+          T=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          mkdir d; cd d; unzip -qo ../$A 'classes*.dex'
+          for c in com/rokid/cxr/link/CXRLink com/google/gson/Gson kotlin/jvm/internal/Intrinsics kotlin/enums/EnumEntries kotlinx/coroutines/BuildersKt io/github/justiphi/ada/glasses/RokidLink com/rokid/cxr/Caps; do
+            for x in *.dex; do $T/dexdump $x | grep -q "Class descriptor  : 'L$c;'" && echo "$c in $x"; done; done
+          $T/aapt2 dump xmltree --file res/xml/network_security_config.xml ../$A || true

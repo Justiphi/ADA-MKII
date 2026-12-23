@@ -27,7 +27,7 @@
 
   <!-- Plain C# from the MAUI head, which cannot itself be referenced from here. -->
   <ItemGroup>
-    <Compile Include="..\..\ADA-MKII-UI\Glasses\RokidView.cs" LinkBase="Glasses" />
+    <Compile Include="..\..\ADA-MKII-UI\Glasses\Rokid*.cs" LinkBase="Glasses" />
   </ItemGroup>
 
   <ItemGroup>

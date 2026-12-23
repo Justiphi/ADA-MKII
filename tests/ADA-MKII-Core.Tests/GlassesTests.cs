@@ -151,6 +151,12 @@ public sealed class GlassesTests
         check.Text.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(2, 4, new short[] { 2, -1 })]
+    [InlineData(16000, 1, new short[] { 1, 2, -1 })]
+    public void Sound_is_read_whatever_the_two_numbers_mean(int first, int second, short[] expected) =>
+        RokidAudio.ToSamples([1, 0, 2, 0, 255, 255], first, second).ShouldBe(expected);
+
     [Fact]
     public void The_view_follows_Rokids_layout_language()
     {

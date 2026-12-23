@@ -76,6 +76,13 @@
     <PackageVersion Include="Plugin.LocalNotification" Version="14.1.1" />
   </ItemGroup>
 
+  <!-- Needed by Rokid's kit for the glasses; see ADA-MKII-UI.csproj. -->
+  <ItemGroup>
+    <PackageVersion Include="GoogleGson" Version="2.15.0" />
+    <PackageVersion Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
+    <PackageVersion Include="Xamarin.KotlinX.Coroutines.Android" Version="1.11.0.1" />
+  </ItemGroup>
+
   <!--
     On-device speech recognition. Whisper.net is the managed API; the Runtime
     package carries the native binaries - android-arm64-v8a/x86/x86_64 and

@@ -79,6 +79,37 @@
 		<PackageReference Include="Whisper.net.Runtime" />
 	</ItemGroup>
 
+	<!--
+		Rokid's CXR-L kit, for the glasses. Rokid publishes it only on its own server
+		and without a licence, so it is downloaded and never committed. The checksums
+		mean that a changed file stops the build. AndroidMavenLibrary would be the
+		usual way, but cannot fetch the second one, which is a dated snapshot.
+	-->
+	<PropertyGroup>
+		<RokidServer>https://maven.rokid.com/repository/maven-public/com/rokid/cxr</RokidServer>
+		<RokidCache>$(MSBuildThisFileDirectory)obj/rokid/</RokidCache>
+	</PropertyGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<RokidKit Include="client-l-1.1.2.aar" From="client-l/1.1.2"
+		          Sha256="4e79963ff5ad84e018783c74a17c6bedbebd3c6076bad3c00bce15250a4daf25" />
+		<RokidKit Include="cxr-service-bridge-1.0-20260715.121510-107.aar" From="cxr-service-bridge/1.0-SNAPSHOT"
+		          Sha256="0a76387e106a51578f82169aeb2da904372a9569b26af1e6c87cebe7a76b94fc" />
+		<AndroidLibrary Include="@(RokidKit->'$(RokidCache)%(Identity)')" Bind="false" />
+
+		<!-- What the kit itself needs at run time. Nothing checks for these at build time. -->
+		<PackageReference Include="GoogleGson" />
+		<PackageReference Include="Xamarin.Kotlin.StdLib" />
+		<PackageReference Include="Xamarin.KotlinX.Coroutines.Android" />
+	</ItemGroup>
+
+	<Target Name="DownloadRokidKit" BeforeTargets="PrepareForBuild;_CategorizeAndroidLibraries"
+	        Condition="'@(RokidKit)' != ''">
+		<DownloadFile SourceUrl="$(RokidServer)/%(RokidKit.From)/%(RokidKit.Identity)" DestinationFolder="$(RokidCache)"
+		              Retries="3" Condition="!Exists('$(RokidCache)%(RokidKit.Identity)')" />
+		<VerifyFileHash File="$(RokidCache)%(RokidKit.Identity)" Hash="%(RokidKit.Sha256)" />
+	</Target>
+
 	<ItemGroup>
 		<ProjectReference Include="..\ADA-MKII-Core\ADA-MKII-Core.csproj" />
 		<ProjectReference Include="..\ADA-MKII-UI-Shared\ADA-MKII-UI-Shared.csproj" />

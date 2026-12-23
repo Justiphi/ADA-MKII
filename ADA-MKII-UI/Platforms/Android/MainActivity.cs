@@ -1,4 +1,6 @@
+using ADA_MKII_UI.Glasses;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
@@ -57,6 +59,14 @@ public class MainActivity : MauiAppCompatActivity
             controller.AppearanceLightStatusBars = false;
             controller.AppearanceLightNavigationBars = false;
         }
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+
+        // Rokid's app answers a request to use the glasses this way.
+        RokidGlasses.OnActivityResult(requestCode, resultCode, data);
     }
 }
 
