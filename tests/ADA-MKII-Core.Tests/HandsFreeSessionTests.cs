@@ -192,6 +192,15 @@ public sealed class HandsFreeSessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Says_so_when_the_connection_drops_partway()
+    {
+        _assistant.CutsOut = true;
+        await AskAsync("Hey Ada, hello.");
+
+        _voice.Said.Last().ShouldContain("lost the connection");
+    }
+
+    [Fact]
     public async Task Ignores_labels_for_sounds_that_are_not_speech()
     {
         await AskAsync("Hey Ada, hello.");

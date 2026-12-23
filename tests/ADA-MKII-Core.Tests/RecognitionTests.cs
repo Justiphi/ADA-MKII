@@ -26,7 +26,7 @@ public sealed class RecognitionTests(ITestOutputHelper output)
     [InlineData("calendar", "calendar tomorrow morning")]
     [InlineData("unrelated", "train to the city was late")]
     public async Task Transcribes_a_recording(string file, string expected) =>
-        WakePhrase.Normalise(await TranscribeAsync(Recording.Read(file))).ShouldContain(expected);
+        WakePhrase.Normalise(await TranscribeAsync(InARoom(Recording.Read(file)))).ShouldContain(expected);
 
     [Fact]
     public async Task Transcribes_a_person()
@@ -59,6 +59,10 @@ public sealed class RecognitionTests(ITestOutputHelper output)
         WakePhrase.Normalise(assistant.Asked.ShouldHaveSingleItem().Message).ShouldBe("please add milk to my shopping list");
         voice.Said.ShouldBe(["Done."]);
     }
+
+    /// <summary>With the moments either side that the segmenter always keeps.</summary>
+    private static short[] InARoom(short[] speech) =>
+        [.. Recording.Noise(0.3, 0.001), .. speech, .. Recording.Noise(0.9, 0.001)];
 
     private async Task<string> TranscribeAsync(short[] samples)
     {

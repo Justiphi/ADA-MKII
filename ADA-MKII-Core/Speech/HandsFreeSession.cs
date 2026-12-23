@@ -473,7 +473,11 @@ public sealed partial class HandsFreeSession(
         var splitter = new SpeechText();
         var reply = new StringBuilder();
         var used = new List<string>();
-        string? failure = null;
+
+        // Stands unless the server says how the turn ended. A dropped connection
+        // looks like an ordinary end of stream, and silence would leave somebody
+        // without a screen wondering whether they were heard.
+        string? failure = "I lost the connection before I finished.";
 
         var request = new ChatRequest(_conversationId, command) { TimeZoneId = _options.TimeZoneId, IsSpoken = true };
 
@@ -509,10 +513,11 @@ public sealed partial class HandsFreeSession(
 
                     case ChatStreamEvent.DoneType:
                         _conversationId = evt.ConversationId ?? _conversationId;
+                        failure = null;
                         break;
 
                     case ChatStreamEvent.ErrorType:
-                        failure = evt.Error;
+                        failure = evt.Error ?? "The server could not do that.";
                         break;
 
                     default:

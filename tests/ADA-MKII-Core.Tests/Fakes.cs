@@ -99,6 +99,9 @@ internal sealed class ScriptedAssistant(Func<string, string> answer) : IAssistan
 
     public Exception? Throws { get; set; }
 
+    /// <summary>Stop partway, as a dropped connection does.</summary>
+    public bool CutsOut { get; set; }
+
     public async IAsyncEnumerable<ChatStreamEvent> RunAsync(
         ChatRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -115,6 +118,11 @@ internal sealed class ScriptedAssistant(Func<string, string> answer) : IAssistan
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return ChatStreamEvent.Delta(new string(piece));
+        }
+
+        if (CutsOut)
+        {
+            yield break;
         }
 
         yield return ChatStreamEvent.Done(Conversation, Guid.NewGuid(), new LlmUsage(1, 1));
