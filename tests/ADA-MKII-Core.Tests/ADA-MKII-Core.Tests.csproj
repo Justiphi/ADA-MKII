@@ -25,6 +25,11 @@
     <ProjectReference Include="..\..\ADA-MKII-UI-Shared\ADA-MKII-UI-Shared.csproj" />
   </ItemGroup>
 
+  <!-- Plain C# from the MAUI head, which cannot itself be referenced from here. -->
+  <ItemGroup>
+    <Compile Include="..\..\ADA-MKII-UI\Glasses\RokidView.cs" LinkBase="Glasses" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="Audio\*.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

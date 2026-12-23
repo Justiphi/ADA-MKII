@@ -11,6 +11,7 @@
 @inject ISpeechToTextService Stt
 @inject ITextToSpeechService Tts
 @inject HandsFree HandsFree
+@inject IGlasses Glasses
 @inject NavigationManager Navigation
 
 <PageTitle>Settings — ADA</PageTitle>
@@ -116,6 +117,15 @@
                 }
             </div>
         </section>
+
+        @if (Glasses.IsSupported)
+        {
+            <section class="settings-group">
+                <h2>Glasses</h2>
+                <p class="settings-hint">Talk to ADA through Rokid glasses, and read her answers on the lens.</p>
+                <button type="button" class="composer-button" @onclick="@(() => Navigation.NavigateTo("/glasses"))">Set up glasses</button>
+            </section>
+        }
 
         <section class="settings-group">
             <h2>Manner</h2>
