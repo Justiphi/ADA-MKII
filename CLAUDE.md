@@ -149,6 +149,10 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IHandsFreeHost` | `Began()` / `Ended()`, `StartAutomatically`, `DefaultPhrase`; device-local | `AndroidHandsFreeHost` (MAUI), `PassiveHandsFreeHost` (Core) |
 | `IGlasses` | `ConnectAsync`, `ShowAsync(GlassesScreen)`, `CaptureAsync`; state, battery | `RokidGlasses` (MAUI, Android), `NullGlasses` (Core) |
 | `IPcControl` | Status, waiting approvals, `DecideAsync(id, approve, ct)`. **No way to issue a command** | `PcControlService` (Core, server-side), `HttpPcControl` (Core) |
+| `IDesignStore` | A user's 3D designs: list, open, create, `ChangeAsync(id, change)`, undo, delete | `SqlDesignStore` (Data), `HttpDesignStore` (Core) |
+| `IDesignFeed` | The live stream of changes, and which design and part this screen is showing | `HttpDesignFeed` (Core); the server's end is `DesignHub` |
+| `ITurnGrounding` | Something about the user's surroundings to tell the model this turn | `DesignWorkshop` (Core) |
+| `IFileShare` | Hands a finished file to the platform | `AndroidFileShare` (MAUI), `NullFileShare` (Core), where the browser downloads it |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
 
@@ -359,6 +363,25 @@ Shutdown and restart use `shutdown.exe /t 0` without `/f`. Any longer delay make
 
 Setup is in `deploy/PC-COMPANION.md`.
 
+## Workshop
+
+ADA builds 3D models as the user talks, on the `/workshop` page, and the same model can be edited by hand. In code a 3D model is a **design**, because "model" already means the language model.
+
+```
+"make the shade wider" → build_3d_model tool ─┐
+a part dragged, or a number typed ────────────┴→ DesignWorkshop → IDesignStore → DesignHub ─SSE→ every open workshop
+```
+
+- **A design is a list of named parts** (`DesignPart`): a shape, its sizes, where it is. Never a mesh. That is what lets "the shade" be changed later, by either side. Millimetres, z up, the ground at 0, `at` is the part's centre.
+- **Changes are sent, not whole designs.** A `DesignChange` removes, changes and adds parts by name. A bad part is reported and left out, and the rest goes through.
+- **Everything goes through `DesignWorkshop`**, ADA's tools and the page alike. It is what saves the undo step and tells the other screens.
+- **`PartGeometry` works out placement, once, in C#.** The stage draws the matrices it is given, and ADA is told sizes from the same code, so the two cannot disagree.
+- **One request is one undo**, however many tool calls it took (`AssistantTurnContext.Id`).
+- **Tool names end in `_3d_model`** (`DesignTool.NameSuffix`). The chat page's link and the hands-free bar's jump to the workshop look for it.
+- **"This" and "it" work** because `ITurnGrounding` tells the model what is open and selected, only while a workshop is open.
+- **Manifold cuts the holes** (`ada-solids.js`), because a printed file must be watertight. Cutting plain triangles was tried first and left a third of the edges open. Its solids are not garbage collected: delete them.
+- **The libraries in `wwwroot/lib/modelling` are built from `tools/modelling-bundle`** and committed. Do not edit them, and do not use a CDN: the phone may reach only the ADA server.
+
 ## Solution hygiene
 
 | Item | Position |
@@ -429,6 +452,8 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     - Setup and what still has to be tried on real glasses: `deploy/ROKID-GLASSES.md`.
 
 17. **PC companion — built, never run on real Windows.** `ADA-MKII-Companion` plus the server, tools, settings switch and approval prompts described under "PC control". The rules, the link and its failure cases were tested against the running server, and the shared UI in a browser. The real program was run under Wine 9: sign-in, encrypted token, permissions window, opening an app, finding a file and opening it after approval all worked. **Unproven, because Wine lacks them or cannot show them:** the installed-app list, lock, sleep, restart, shutdown, media keys reaching a player, folders kept in OneDrive, and starting with Windows. No real model has called the `pc_*` tools either.
+
+18. **Workshop: built, tested only with a stand-in for the AI.** See "Workshop" above. In a desktop browser and at phone size: building by chat and by voice, dragging, turning, resizing, undo, two screens following each other, reconnecting after the server restarts, one account not seeing another's designs, and a saved STL with no open edges. **Unproven:** how well a real model designs things, the 3D view inside the phone app and its share sheet, a real 3D print, and the `Designs` migration on SQL Server. The mirror does not show designs.
 
 ## Risks and standing rules
 

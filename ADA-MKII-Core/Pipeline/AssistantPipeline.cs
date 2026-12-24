@@ -22,6 +22,7 @@ public sealed class AssistantPipeline(
     IUsageStore usage,
     IToolRegistry tools,
     IMemoryStore memories,
+    IEnumerable<ITurnGrounding> surroundings,
     AssistantTurnContext turn,
     IOptions<AssistantOptions> options,
     TimeProvider clock,
@@ -154,6 +155,14 @@ public sealed class AssistantPipeline(
         if (request.IsSpoken)
         {
             grounding = SpokenGuidance + Environment.NewLine + Environment.NewLine + grounding;
+        }
+
+        foreach (var surrounding in surroundings)
+        {
+            if (await surrounding.DescribeAsync(cancellationToken) is { } description)
+            {
+                grounding += Environment.NewLine + Environment.NewLine + description;
+            }
         }
 
         var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, request.Message);

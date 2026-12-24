@@ -3,6 +3,7 @@ using ADA_MKII_Core.Briefing;
 using ADA_MKII_Core.Pc;
 using ADA_MKII_Core.Pipeline;
 using ADA_MKII_Core.Tools;
+using ADA_MKII_Core.Workshop;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -52,6 +53,16 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddScoped<IAssistantTool, BriefingTool>();
 
         services.AddScoped<IBriefingProvider, ComposedBriefingProvider>();
+
+        // 3D modelling. The hub is the open workshops and is shared; the workshop
+        // acts as whoever is signed in.
+        services.AddSingleton<DesignHub>();
+        services.AddScoped<DesignWorkshop>();
+        services.AddScoped<ITurnGrounding>(provider => provider.GetRequiredService<DesignWorkshop>());
+        services.AddScoped<IAssistantTool, BuildDesignTool>();
+        services.AddScoped<IAssistantTool, ViewDesignTool>();
+        services.AddScoped<IAssistantTool, UndoDesignTool>();
+        services.AddScoped<IAssistantTool, DeleteDesignTool>();
 
         // PC control. The hub is the live connections and is shared; the service
         // is per request, because it acts as whoever is signed in.

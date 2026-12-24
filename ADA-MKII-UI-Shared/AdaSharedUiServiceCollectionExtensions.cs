@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Files;
 using ADA_MKII_Core.Glasses;
 using ADA_MKII_Core.Speech;
 using ADA_MKII_UI_Shared.Services;
@@ -54,6 +55,9 @@ public static class AdaSharedUiServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<HandsFreeSession>>()));
         services.AddScoped<HandsFree>();
+
+        // Heads whose web view cannot download files register their own.
+        services.TryAddSingleton<IFileShare, NullFileShare>();
 
         // Smart glasses. Heads that can reach a pair register their own IGlasses.
         services.TryAddSingleton<IGlasses, NullGlasses>();

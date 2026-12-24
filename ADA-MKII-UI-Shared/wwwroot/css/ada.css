@@ -1249,7 +1249,7 @@ textarea {
     }
 
     .ada-nav-link {
-        padding: 0.45rem 0.6rem;
+        padding: 0.45rem 0.4rem;
     }
 
     .ada-account {
@@ -1626,4 +1626,375 @@ textarea {
 .pc-approval-actions {
     display: flex;
     gap: 0.5rem;
+}
+
+/* ---- Workshop: 3D modelling ---- */
+
+.workshop {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    gap: 0.6rem;
+}
+
+.workshop-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.workshop-title {
+    flex: 1 1 10rem;
+    min-width: 0;
+    padding: 0.2rem 0;
+    border: none;
+    border-bottom: 1px solid transparent;
+    background: none;
+    color: var(--ada-text);
+    font-size: 1.35rem;
+    font-weight: 500;
+}
+
+.workshop-title:hover,
+.workshop-title:focus {
+    border-bottom-color: var(--ada-accent);
+    outline: none;
+}
+
+.workshop-select {
+    max-width: 14rem;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--ada-line);
+    border-radius: 0.5rem;
+    background-color: var(--ada-surface);
+    color: var(--ada-text);
+    font-size: 0.85rem;
+}
+
+.workshop-floor {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 1.25rem;
+}
+
+.workshop-stage {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.stage {
+    position: absolute;
+    inset: 0;
+}
+
+.stage canvas {
+    display: block;
+}
+
+.stage-failed {
+    margin: 2rem auto;
+    max-width: 24rem;
+    text-align: center;
+    color: var(--ada-muted);
+}
+
+.stage-scale,
+.workshop-size {
+    position: absolute;
+    top: 0;
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--ada-muted);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.stage-scale { right: 0; }
+.workshop-size { left: 0; color: var(--ada-text); }
+
+.workshop-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 1rem 3rem;
+    text-align: center;
+    pointer-events: none;
+}
+
+.workshop-empty p {
+    margin: 0 0 1rem;
+    font-size: 1.35rem;
+}
+
+.workshop-empty button {
+    pointer-events: auto;
+    background-color: var(--ada-bg);
+}
+
+.workshop-tools {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    /* The gaps between the buttons still belong to the model behind them. */
+    pointer-events: none;
+}
+
+.workshop-tools > * {
+    pointer-events: auto;
+}
+
+.workshop-tool-group {
+    display: flex;
+    border: 1px solid var(--ada-line);
+    border-radius: 0.5rem;
+    background-color: var(--ada-surface);
+    overflow: hidden;
+}
+
+.workshop-tool-group button {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: none;
+    background: none;
+    color: var(--ada-muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.workshop-tool-group button:hover {
+    color: var(--ada-text);
+}
+
+.workshop-tool-group button[aria-pressed="true"] {
+    background-color: rgba(127, 212, 245, 0.16);
+    color: var(--ada-text);
+}
+
+.workshop button:focus-visible,
+.workshop select:focus-visible,
+.part-field input:focus-visible {
+    outline: 2px solid var(--ada-accent);
+    outline-offset: -2px;
+}
+
+.workshop-explode {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--ada-line);
+    border-radius: 0.5rem;
+    background-color: var(--ada-surface);
+    color: var(--ada-muted);
+    font-size: 0.85rem;
+}
+
+.workshop-explode input {
+    width: 6rem;
+    accent-color: var(--ada-accent);
+}
+
+.workshop-side {
+    flex: 0 0 17rem;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.workshop-side h2 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.workshop-parts-head,
+.part-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.workshop-parts-head h2,
+.part-head h2 {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.workshop-parts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.workshop-parts button {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 2.25rem;
+    padding: 0.2rem 0.5rem;
+    border: none;
+    border-radius: 0.4rem;
+    background: none;
+    color: var(--ada-text);
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.workshop-parts button:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.workshop-parts button[aria-pressed="true"] {
+    background-color: rgba(127, 212, 245, 0.16);
+}
+
+.workshop-parts small {
+    margin-left: auto;
+    color: var(--ada-muted);
+}
+
+.workshop-swatch {
+    flex: 0 0 auto;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 0.2rem;
+    background-color: var(--part);
+}
+
+.workshop-swatch.is-hole {
+    background: none;
+    border: 1px dashed var(--ada-muted);
+}
+
+.part-panel {
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--ada-line);
+}
+
+.part-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-bottom: 0.7rem;
+}
+
+.part-fields-three {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
+.part-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    color: var(--ada-muted);
+    font-size: 0.78rem;
+}
+
+.part-field input {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--ada-line);
+    border-radius: 0.4rem;
+    background-color: var(--ada-surface);
+    color: var(--ada-text);
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.part-looks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+    color: var(--ada-muted);
+    font-size: 0.85rem;
+}
+
+.part-looks label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.part-looks input[type="color"] {
+    width: 2rem;
+    height: 1.6rem;
+    padding: 0;
+    border: 1px solid var(--ada-line);
+    border-radius: 0.3rem;
+    background: none;
+}
+
+.workshop-reply {
+    margin: 0;
+    max-height: 6rem;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    line-height: 1.5;
+}
+
+.bubble-link {
+    display: inline-block;
+    margin-top: 0.4rem;
+    color: var(--ada-accent);
+    font-size: 0.95rem;
+}
+
+/* On a phone the model gets the room and the numbers scroll beneath it. */
+@media (max-width: 48rem) {
+    .workshop-floor {
+        flex-direction: column;
+        gap: 0.6rem;
+    }
+
+    .workshop-side {
+        flex: 0 1 auto;
+        max-height: 34%;
+    }
+
+    .workshop-title {
+        flex-basis: calc(100% - 9rem);
+        font-size: 1.15rem;
+    }
+
+    .workshop-bar .workshop-select {
+        flex: 0 0 8rem;
+    }
+
+    /* One row that slides sideways: three rows would hide the model. */
+    .workshop-tools {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        pointer-events: auto;
+        scrollbar-width: none;
+    }
+
+    .workshop-tools > * {
+        flex: 0 0 auto;
+    }
+
+    .workshop-explode input {
+        width: 5rem;
+    }
 }

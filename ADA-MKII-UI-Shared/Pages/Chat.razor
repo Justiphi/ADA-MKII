@@ -87,6 +87,10 @@
                 {
                     <div class="bubble-tool">@ToolLabel(tool)</div>
                 }
+                @if (turn.UsedWorkshop && !turn.IsStreaming)
+                {
+                    <a class="bubble-link" href="workshop">See it in the workshop</a>
+                }
                 @if (turn.TokensIn + turn.TokensOut > 0)
                 {
                     <div class="bubble-meta">@turn.TokensIn in / @turn.TokensOut out</div>
@@ -263,6 +267,8 @@
         "forget" => "Finding that memory…",
         "get_weather" => "Checking the weather…",
         "get_briefing" => "Putting your briefing together…",
+        "build_3d_model" => "Modelling…",
+        _ when tool.EndsWith(DesignTool.NameSuffix, StringComparison.Ordinal) => "Working on your 3D model…",
         "pc_find_files" => "Looking on your PC…",
         _ when tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) => "Talking to your PC…",
         _ => $"Running {tool}…",
@@ -343,6 +349,7 @@
                         reply.ActiveTool = evt.Text;
                         Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
                         usedPc |= evt.Text?.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) == true;
+                        reply.UsedWorkshop |= evt.Text?.EndsWith(DesignTool.NameSuffix, StringComparison.Ordinal) == true;
                         calendarTouched |= ChangesCalendar(evt.Text);
                         break;
 

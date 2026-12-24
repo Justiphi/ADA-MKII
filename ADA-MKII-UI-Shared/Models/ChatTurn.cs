@@ -23,6 +23,9 @@ public sealed class ChatTurn
     /// </summary>
     public string? ActiveTool { get; set; }
 
+    /// <summary>ADA worked on a 3D model, so offer to show it.</summary>
+    public bool UsedWorkshop { get; set; }
+
     public int TokensIn { get; set; }
 
     public int TokensOut { get; set; }

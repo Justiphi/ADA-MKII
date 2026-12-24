@@ -1,0 +1,187 @@
+@using System.Globalization
+@using ADA_MKII_Core.Contracts
+@using ADA_MKII_Core.Workshop
+
+@* The numbers behind one part. Each field sends its own change as it is left. *@
+
+<section class="part-panel" aria-label="@Part.Name">
+    <header class="part-head">
+        <h2>@Part.Name</h2>
+        <button type="button" class="records-link" @onclick="() => OnDuplicate.InvokeAsync()">Duplicate</button>
+        <button type="button" class="records-link records-danger" @onclick="() => OnRemove.InvokeAsync()">Remove</button>
+    </header>
+
+    <div class="part-fields">
+        @foreach (var size in Sizes)
+        {
+            <label class="part-field" @key="@(Part.Name + size.Label)">
+                <span>@size.Label</span>
+                <input type="number" step="any" min="0" value="@Text(size.Value)"
+                       @onchange="e => SendAsync(e, size.Change)" />
+            </label>
+        }
+    </div>
+
+    <div class="part-fields part-fields-three">
+        @for (var i = 0; i < 3; i++)
+        {
+            var axis = i;
+            <label class="part-field" @key="@($"{Part.Name} at {axis}")">
+                <span>@("XYZ"[axis])</span>
+                <input type="number" step="any" value="@Text(Part.At?[axis] ?? 0)"
+                       @onchange="e => SendAsync(e, v => new() { At = With(Part.At, axis, v) })" />
+            </label>
+        }
+        @for (var i = 0; i < 3; i++)
+        {
+            var axis = i;
+            <label class="part-field" @key="@($"{Part.Name} turn {axis}")">
+                <span>Turn @("XYZ"[axis])°</span>
+                <input type="number" step="any" value="@Text(Part.Rotate?[axis] ?? 0)"
+                       @onchange="e => SendAsync(e, v => new() { Rotate = With(Part.Rotate, axis, v) })" />
+            </label>
+        }
+    </div>
+
+    <div class="part-looks">
+        <label>
+            <input type="color" value="@Part.Colour"
+                   @onchange="e => ChangeAsync(new() { Colour = e.Value?.ToString() })" /> Colour
+        </label>
+        <label>
+            <input type="checkbox" checked="@(Part.SeeThrough is true)"
+                   @onchange="e => ChangeAsync(new() { SeeThrough = e.Value is true })" /> See-through
+        </label>
+        <label>
+            Use as
+            <select class="workshop-select" value="@(Part.CutFrom ?? "none")"
+                    @onchange="@(e => ChangeAsync(new() { CutFrom = e.Value?.ToString() }))">
+                <option value="none">Solid</option>
+                <option value="all">Hole in everything</option>
+                @foreach (var name in Targets)
+                {
+                    <option value="@name">Hole in @name</option>
+                }
+            </select>
+        </label>
+    </div>
+
+    @if (Copies is { } copies)
+    {
+        <p class="settings-hint">@copies</p>
+    }
+</section>
+
+@code {
+    private sealed record Size(string Label, double? Value, Func<double, DesignPartEdit> Change);
+
+    [Parameter, EditorRequired]
+    public DesignPart Part { get; set; } = default!;
+
+    /// <summary>Every part, to offer as something to cut.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DesignPart> Others { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<DesignPartEdit> OnChange { get; set; }
+
+    [Parameter]
+    public EventCallback OnDuplicate { get; set; }
+
+    [Parameter]
+    public EventCallback OnRemove { get; set; }
+
+    private IEnumerable<string> Targets => Others
+        .Where(p => p.CutFrom is null && p.Name != Part.Name)
+        .SelectMany(p => new[] { p.Name, p.Group })
+        .OfType<string>()
+        .Append(Part.CutFrom is null or "all" ? null : Part.CutFrom)
+        .OfType<string>()
+        .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private string? Copies => (Part.Repeat, Part.Mirror) switch
+    {
+        (null, null) => null,
+        ({ } repeat, null) => $"{repeat.Count} copies, which change together.",
+        (null, _) => "Mirrored, so its other copies change with it.",
+        ({ } repeat, _) => $"{repeat.Count} copies, mirrored, which change together.",
+    };
+
+    private IEnumerable<Size> Sizes
+    {
+        get
+        {
+            switch (Part.Shape)
+            {
+                case Shapes.Box:
+                    yield return new("Width", Part.Width, v => new() { Width = v });
+                    yield return new("Depth", Part.Depth, v => new() { Depth = v });
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    yield return new("Rounding", Part.Round ?? 0, v => new() { Round = v });
+                    break;
+
+                case Shapes.Sphere:
+                    yield return new("Width", Part.Width, v => new() { Width = v });
+                    yield return new("Depth", Part.Depth, v => new() { Depth = v });
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    break;
+
+                case Shapes.Cylinder:
+                    yield return new("Diameter", Part.Diameter, v => new() { Diameter = v });
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    yield return new("Sides", Part.Sides ?? 0, v => new() { Sides = Whole(v) });
+                    break;
+
+                case Shapes.Cone:
+                    yield return new("Bottom", Part.Diameter, v => new() { Diameter = v });
+                    yield return new("Top", Part.TopDiameter, v => new() { TopDiameter = v });
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    yield return new("Sides", Part.Sides ?? 0, v => new() { Sides = Whole(v) });
+                    break;
+
+                case Shapes.Tube:
+                    yield return new("Outside", Part.Diameter, v => new() { Diameter = v });
+                    yield return new("Inside", Part.InnerDiameter, v => new() { InnerDiameter = v });
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    break;
+
+                case Shapes.Ring:
+                    yield return new("Diameter", Part.Diameter, v => new() { Diameter = v });
+                    yield return new("Thickness", Part.Thickness, v => new() { Thickness = v });
+                    break;
+
+                case Shapes.Gear:
+                    yield return new("Diameter", Part.Diameter, v => new() { Diameter = v });
+                    yield return new("Teeth", Part.Teeth, v => new() { Teeth = Whole(v) });
+                    yield return new("Hole", Part.InnerDiameter ?? 0, v => new() { InnerDiameter = v });
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    break;
+
+                case Shapes.Extrusion:
+                    yield return new("Height", Part.Height, v => new() { Height = v });
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    }
+
+    private Task SendAsync(ChangeEventArgs args, Func<double, DesignPartEdit> change) =>
+        double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? ChangeAsync(change(value))
+            : Task.CompletedTask;
+
+    private Task ChangeAsync(DesignPartEdit change) => OnChange.InvokeAsync(change with { Name = Part.Name });
+
+    private static double[] With(IReadOnlyList<double>? vector, int axis, double value)
+    {
+        double[] changed = [.. vector ?? [0, 0, 0]];
+        changed[axis] = value;
+        return changed;
+    }
+
+    private static int Whole(double value) => (int)Math.Clamp(value, 0, 200);
+
+    private static string Text(double? value) => (value ?? 0).ToString("0.##", CultureInfo.InvariantCulture);
+}

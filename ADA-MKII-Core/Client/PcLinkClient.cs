@@ -1,6 +1,5 @@
 using System.Net;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Contracts;
 
@@ -12,8 +11,6 @@ namespace ADA_MKII_Core.Client;
 /// </summary>
 public sealed class PcLinkClient(HttpClient http, ISessionStore session) : AuthenticatedHttpClient(http, session)
 {
-    private const string DataPrefix = "data:";
-
     /// <summary>
     /// Silence longer than this means the link is dead. The server sends
     /// something at least every <see cref="ApiRoutes.Pc.HeartbeatSeconds"/>.
@@ -38,17 +35,9 @@ public sealed class PcLinkClient(HttpClient http, ISessionStore session) : Authe
         await HttpConversationStore.EnsureSuccessAsync(response, cancellationToken);
         yield return null;
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var reader = new StreamReader(stream);
-
-        while (await ReadLineAsync(reader, cancellationToken) is { } line)
+        await foreach (var command in EventStream.ReadAsync<PcCommand>(response, SilenceLimit, Http.BaseAddress, cancellationToken))
         {
-            // Anything else is a heartbeat or the blank line between events.
-            if (line.StartsWith(DataPrefix, StringComparison.Ordinal)
-                && JsonSerializer.Deserialize<PcCommand>(line[DataPrefix.Length..], JsonSerializerOptions.Web) is { } command)
-            {
-                yield return command;
-            }
+            yield return command;
         }
     }
 
@@ -77,22 +66,6 @@ public sealed class PcLinkClient(HttpClient http, ISessionStore session) : Authe
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
             await HttpConversationStore.EnsureSuccessAsync(response, cancellationToken);
-        }
-    }
-
-    private async Task<string?> ReadLineAsync(StreamReader reader, CancellationToken cancellationToken)
-    {
-        using var silence = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        silence.CancelAfter(SilenceLimit);
-
-        try
-        {
-            return await reader.ReadLineAsync(silence.Token);
-        }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException
-            && !cancellationToken.IsCancellationRequested)
-        {
-            throw new AdaUnreachableException(Http.BaseAddress, ex);
         }
     }
 }
