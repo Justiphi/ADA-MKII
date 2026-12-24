@@ -35,6 +35,7 @@ $heads = @(
     'ADA-MKII-UI',
     'ADA-MKII-Web',
     'ADA-MKII-Discord',
+    'ADA-MKII-Companion',
     'ADA-MKII-UI-Shared'
 )
 

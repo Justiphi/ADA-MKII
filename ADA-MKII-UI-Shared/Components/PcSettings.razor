@@ -1,0 +1,83 @@
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Client
+@using ADA_MKII_Core.Contracts
+@inject IPcControl Pc
+@inject ISettingsStore SettingsStore
+
+<section class="settings-group">
+    <h2>PC control</h2>
+
+    <label class="settings-row">
+        <input type="checkbox" checked="@(_status?.Enabled == true)" @onchange="OnChangedAsync"
+               disabled="@(_status is null || _saving)" />
+        <span>
+            <span class="settings-label">Let ADA control my PC</span>
+            <span class="settings-hint">
+                Open apps, find files, and control music and volume by asking ADA from any device. ADA asks you
+                here before opening files or websites, and before sleep, restart or shut down. File names it finds
+                are sent to your AI provider.
+            </span>
+        </span>
+    </label>
+
+    <div class="settings-status">
+        @if (_status is not null)
+        {
+            <p>PC: <strong>@(_status.MachineName is { } name ? $"{name} is connected" : "not connected")</strong></p>
+            <p>
+                Needs the ADA companion running on your Windows PC. Which apps and folders ADA may use is chosen there.
+            </p>
+            <button type="button" class="settings-back" @onclick="LoadAsync" disabled="@_saving">Check again</button>
+        }
+
+        @if (_error is not null)
+        {
+            <p class="settings-warning" role="alert">@_error</p>
+        }
+    </div>
+</section>
+
+@code {
+    private PcStatusDto? _status;
+    private bool _saving;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task LoadAsync() => TryAsync("PC status could not be loaded.");
+
+    private Task OnChangedAsync(ChangeEventArgs args) => TryAsync(
+        "The change was not saved.",
+        () => SettingsStore.SetAsync(SettingKeys.PcControlEnabled, args.Value is true, CancellationToken.None));
+
+    /// <summary>
+    /// Always finishes by re-reading what the server holds, so the box shows the
+    /// real state and never just the last click.
+    /// </summary>
+    private async Task TryAsync(string failure, Func<Task>? change = null)
+    {
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            if (change is not null)
+            {
+                await change();
+            }
+
+            _status = await Pc.GetStatusAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            _error = failure;
+
+            // Unknown is not the same as off, so the box is disabled until it is known.
+            _status = null;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

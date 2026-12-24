@@ -54,6 +54,17 @@ public static class AdaClientServiceCollectionExtensions
         // stream would double-charge for tokens already paid for.
         services.AddHttpClient<IAssistantPipeline, HttpAssistantPipeline>(ConfigureClient);
 
+        // Nor on these. An approval can be used once, so a retry would report a
+        // failure for something that worked; and it waits on a PC, which takes
+        // longer than the attempt timeout. The deadline outlasts the server's own.
+        services.AddHttpClient<IPcControl, HttpPcControl>((provider, client) =>
+        {
+            ConfigureClient(provider, client);
+            client.Timeout = TimeSpan.FromSeconds(40);
+        });
+
+        services.AddHttpClient<PcLinkClient>(ConfigureClient);
+
         return services;
 
         // The defaults are tuned for a service riding out transient faults with

@@ -1,0 +1,41 @@
+@using ADA_MKII_UI_Shared.Services
+@implements IDisposable
+@inject PcApprovals Approvals
+
+@* Lives in the shell rather than on a page, so a request is never hidden by
+   navigating away from the chat that caused it. *@
+@if (Approvals.Waiting.Count > 0 || Approvals.LastResult is not null)
+{
+    <section class="pc-approvals" aria-label="Requests for your PC" aria-live="assertive">
+        @foreach (var approval in Approvals.Waiting)
+        {
+            <div class="pc-approval" @key="approval.Id">
+                <p class="pc-approval-text">@approval.Prompt</p>
+                <div class="pc-approval-actions">
+                    <button type="button" class="settings-back" disabled="@Approvals.Busy"
+                            @onclick="@(() => Approvals.DecideAsync(approval.Id, false, CancellationToken.None))">No</button>
+                    <button type="button" class="composer-button" disabled="@Approvals.Busy"
+                            @onclick="@(() => Approvals.DecideAsync(approval.Id, true, CancellationToken.None))">Yes, do it</button>
+                </div>
+            </div>
+        }
+
+        @if (Approvals.LastResult is { } result)
+        {
+            <div class="pc-approval @(result.Ok ? null : "failed")">
+                <p class="pc-approval-text">@result.Message</p>
+                <div class="pc-approval-actions">
+                    <button type="button" class="settings-back" @onclick="Approvals.DismissResult">OK</button>
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    protected override void OnInitialized() => Approvals.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Approvals.Changed -= OnChanged;
+}

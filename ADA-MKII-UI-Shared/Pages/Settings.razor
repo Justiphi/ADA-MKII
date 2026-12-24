@@ -3,6 +3,7 @@
 @using ADA_MKII_Core.Client
 @using ADA_MKII_Core.Contracts
 @using ADA_MKII_Core.Pipeline
+@using ADA_MKII_UI_Shared.Components
 @using ADA_MKII_UI_Shared.Services
 @using System.Net.Http
 @inject VoicePreferences Voice
@@ -248,6 +249,8 @@
                 }
             </div>
         </section>
+
+        <PcSettings />
 
         <section class="settings-group">
             <h2>Weather</h2>

@@ -1,0 +1,78 @@
+# Letting ADA use your PC
+
+The ADA companion is a small program that sits by the clock on your Windows PC.
+With it, you can ask ADA from your phone to open apps, find files, and control
+music and volume on the PC.
+
+It needs the ADA server from [PC-AND-PHONE.md](PC-AND-PHONE.md) already working,
+with an AI provider and model that support tools. The PC has to be on, awake and
+signed in to Windows.
+
+---
+
+## 1. Build it
+
+On the PC, from the repo root, in PowerShell:
+
+```powershell
+dotnet publish ADA-MKII-Companion -c Release -o "$env:LOCALAPPDATA\Programs\ADA Companion"
+```
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\ADA Companion\ADA-MKII-Companion.exe"
+```
+
+To update it later, choose **Exit** from its icon first, then run both again.
+
+## 2. Sign in
+
+Use the same username and password as on your phone.
+
+- If the ADA server runs on this same PC, the address is `http://localhost:5100`.
+- Otherwise use the `https://` address from your phone. Plain `http` to another
+  computer is refused, because your password would cross the network readable.
+
+## 3. Choose what ADA can do
+
+A window opens the first time, and any time from **What ADA can do…** on the icon.
+
+- **Apps:** tick the ones ADA may open. Use **Add a program…** for anything missing.
+- **Folders:** where ADA may look for files. It searches names, not contents, and
+  the names it finds are sent to your AI provider.
+- **Actions:** set each one to Never, Ask me first or Allow. Opening files and
+  websites, sleep, restart and shut down cannot be set to Allow.
+- Tick **Start when I sign in to Windows** if you want it always available.
+
+These choices are stored on the PC and can only be changed there.
+
+## 4. Turn it on
+
+In ADA, on any device: **Settings > PC control > Let ADA control my PC**. It should
+show your PC's name as connected.
+
+## 5. Check it works
+
+From your phone, ask ADA to:
+
+1. "Open Notepad on my PC."
+2. "Turn my PC's volume down."
+3. "Find my files called …", then "open the first one". A prompt appears in ADA.
+   Nothing opens until you press **Yes, do it**.
+4. "Lock my PC."
+5. Save your work, then "restart my PC", and press **Yes, do it**.
+
+If ADA only claims to have done something, that model does not use tools. Choose
+another in Settings.
+
+---
+
+## Good to know
+
+- **Stopping it:** choose **Pause** or **Exit** on the icon, or turn the setting off
+  in ADA. **Sign out** also cancels this PC's access on the server.
+- **After sleep or shut down** ADA cannot wake the PC. If the ADA server runs on
+  that same PC, ADA itself is unavailable until you turn it back on.
+- **One PC per account** at a time.
+- **ADA cannot** close apps, type, click, see the screen, delete or change files, or
+  run commands. That is by design.
+- A request you do not answer lapses after five minutes.

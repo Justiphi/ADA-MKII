@@ -100,6 +100,7 @@ app.MapMemoryEndpoints();
 app.MapCalendarEndpoints();
 app.MapWeatherEndpoints();
 app.MapBriefingEndpoints();
+app.MapPcEndpoints();
 
 // Migrations are NOT applied here: run them as a deliberate deploy step.
 // Accounts are NOT seeded here either - ADA-MKII-DataManager is the only way to
