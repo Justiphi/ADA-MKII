@@ -52,6 +52,12 @@ public sealed record LlmRequest(
     public Uri? Endpoint { get; init; }
 
     /// <summary>
+    /// The operator-configured provider to use, by name. Null means the server
+    /// default or <see cref="Endpoint"/>. Takes precedence over both.
+    /// </summary>
+    public string? Provider { get; init; }
+
+    /// <summary>
     /// Tools the model may call. Empty means none are offered.
     ///
     /// A backend that does not support tool calling simply never asks for one,

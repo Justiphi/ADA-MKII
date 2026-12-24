@@ -6,6 +6,7 @@
 @using System.Net.Http
 @inject VoicePreferences Voice
 @inject ISettingsStore SettingsStore
+@inject ILlmProviderCatalog ProviderCatalog
 @inject ISpeechToTextService Stt
 @inject ITextToSpeechService Tts
 @inject NavigationManager Navigation
@@ -79,25 +80,55 @@
 
             <label class="settings-row">
                 <span>
-                    <span class="settings-label">Endpoint</span>
+                    <span class="settings-label">AI provider</span>
                     <span class="settings-hint">
-                        Any OpenAI-compatible server — Ollama, Groq, OpenRouter. Leave blank to use whatever
-                        this server was configured with. Example: <code>http://192.168.1.10:11434/v1</code>
+                        Which service answers you. Providers appear here once they are set up on the ADA server.
                     </span>
-                    <input class="login-input settings-input" @bind="_baseUrl" @bind:event="onchange"
-                           placeholder="(server default)" inputmode="url" disabled="@_saving" />
+                    <select class="login-input settings-input" value="@_choice" @onchange="OnChoiceChanged" disabled="@_saving">
+                        <option value="@ServerDefault">Server default</option>
+                        @foreach (var provider in _providers)
+                        {
+                            <option value="@(NamedPrefix + provider.Name)">@provider.Name</option>
+                        }
+                        @if (_missingProvider is not null)
+                        {
+                            <option value="@(NamedPrefix + _missingProvider)">@_missingProvider (no longer set up)</option>
+                        }
+                        <option value="@CustomAddress">Custom address</option>
+                    </select>
                 </span>
             </label>
+
+            @if (_choice == CustomAddress)
+            {
+            <label class="settings-row">
+                <span>
+                    <span class="settings-label">Endpoint</span>
+                    <span class="settings-hint">
+                        Any OpenAI-compatible server that needs no key, such as Ollama on another computer.
+                        Example: <code>http://192.168.1.10:11434/v1</code>
+                    </span>
+                    <input class="login-input settings-input" @bind="_baseUrl" @bind:event="onchange"
+                           inputmode="url" disabled="@_saving" />
+                </span>
+            </label>
+            }
 
             <label class="settings-row">
                 <span>
                     <span class="settings-label">Model</span>
                     <span class="settings-hint">
-                        Must be a name the endpoint above knows. <code>gpt-4o-mini</code> for OpenAI,
+                        Must be a name the provider above knows. <code>gpt-4o-mini</code> for OpenAI,
                         <code>llama3.1</code> or similar for Ollama.
                     </span>
                     <input class="login-input settings-input" @bind="_model" @bind:event="onchange"
-                           placeholder="(server default)" disabled="@_saving" />
+                           list="llm-models" placeholder="@ModelPlaceholder" disabled="@_saving" />
+                    <datalist id="llm-models">
+                        @foreach (var name in Selected?.Models ?? [])
+                        {
+                            <option value="@name"></option>
+                        }
+                    </datalist>
                 </span>
             </label>
 
@@ -119,8 +150,8 @@
 
             <div class="settings-status">
                 <p>
-                    Your API key is only ever sent to the endpoint this server was configured with. Point ADA
-                    somewhere else and it connects without one — which is what a local model wants anyway.
+                    API keys stay on the ADA server, and each is only ever sent to its own provider. A custom
+                    address is contacted without a key.
                 </p>
                 @if (_modelSaved)
                 {
@@ -167,6 +198,16 @@
 </div>
 
 @code {
+    // The dropdown holds three kinds of choice, so named providers carry a prefix:
+    // an operator is free to call one "custom".
+    private const string ServerDefault = "default";
+    private const string CustomAddress = "custom";
+    private const string NamedPrefix = "provider:";
+
+    private IReadOnlyList<LlmProviderDto> _providers = [];
+    private string? _missingProvider;
+    private string _choice = ServerDefault;
+
     private bool _ready;
     private bool _saving;
     private string? _error;
@@ -176,6 +217,28 @@
     private bool _modelSaved;
     private string _weatherLocation = string.Empty;
     private bool _weatherSaved;
+
+    private string? SelectedName =>
+        _choice.StartsWith(NamedPrefix, StringComparison.Ordinal) ? _choice[NamedPrefix.Length..] : null;
+
+    private LlmProviderDto? Selected => _providers.FirstOrDefault(p => p.Name == SelectedName);
+
+    private string ModelPlaceholder => Selected switch
+    {
+        { DefaultModel: { } model } => model,
+        { } => "(required)",
+        _ => "(server default)",
+    };
+
+    private void OnChoiceChanged(ChangeEventArgs args)
+    {
+        _choice = args.Value as string ?? ServerDefault;
+
+        // A model name belongs to the provider it was typed for. Carrying it over
+        // would send one company's model name to another.
+        _model = string.Empty;
+        _modelSaved = false;
+    }
 
     private void OnToolsChanged(ChangeEventArgs args) =>
         _toolsEnabled = args.Value is true;
@@ -222,6 +285,21 @@
             _baseUrl = await SettingsStore.GetAsync<string>(SettingKeys.BaseUrl, CancellationToken.None) ?? string.Empty;
             _model = await SettingsStore.GetAsync<string>(SettingKeys.Model, CancellationToken.None) ?? string.Empty;
 
+            _providers = await ProviderCatalog.ListAsync(CancellationToken.None);
+
+            var provider = await SettingsStore.GetAsync<string>(SettingKeys.Provider, CancellationToken.None);
+
+            if (!string.IsNullOrWhiteSpace(provider))
+            {
+                var known = _providers.FirstOrDefault(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));
+                _missingProvider = known is null ? provider : null;
+                _choice = NamedPrefix + (known?.Name ?? provider);
+            }
+            else if (_baseUrl.Length > 0)
+            {
+                _choice = CustomAddress;
+            }
+
             // Absent means on: tools are the default, and a fresh account has
             // never written this key.
             var tools = await SettingsStore.GetAsync<string>(SettingKeys.ToolsEnabled, CancellationToken.None);
@@ -254,20 +332,29 @@
         _modelSaved = false;
         _error = null;
 
-        var url = _baseUrl.Trim();
+        // Anything but a custom address clears it, so a stale one cannot come back
+        // into effect later.
+        var url = _choice == CustomAddress ? _baseUrl.Trim() : string.Empty;
 
         // Checked here for a useful message; the server validates again, because
         // this is a value it will act on.
-        if (url.Length > 0
+        if (_choice == CustomAddress
             && (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)
                 || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)))
         {
-            _error = "Enter a full http or https address, or leave it blank for the server default.";
+            _error = "Enter a full http or https address, or choose Server default.";
+            return;
+        }
+
+        if (Selected is { DefaultModel: null } selected && string.IsNullOrWhiteSpace(_model))
+        {
+            _error = $"Enter the name of a model that {selected.Name} offers.";
             return;
         }
 
         await SaveAsync(async () =>
         {
+            await SettingsStore.SetAsync(SettingKeys.Provider, SelectedName ?? string.Empty, CancellationToken.None);
             await SettingsStore.SetAsync(SettingKeys.BaseUrl, url, CancellationToken.None);
             await SettingsStore.SetAsync(SettingKeys.Model, _model.Trim(), CancellationToken.None);
             await SettingsStore.SetAsync(SettingKeys.ToolsEnabled, _toolsEnabled, CancellationToken.None);

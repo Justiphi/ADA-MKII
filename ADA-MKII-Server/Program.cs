@@ -93,6 +93,7 @@ app.MapGet(ApiRoutes.Health, () => Results.Ok(new { status = "ok" })).AllowAnony
 app.MapAuthEndpoints();
 app.MapConversationEndpoints();
 app.MapSettingsEndpoints();
+app.MapLlmEndpoints();
 app.MapChatEndpoints();
 app.MapNoteEndpoints();
 app.MapMemoryEndpoints();

@@ -30,7 +30,8 @@ public sealed class RoutingLlmProvider(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var haveBackend = request.Endpoint is not null
+        var haveBackend = request.Provider is not null
+            || request.Endpoint is not null
             || !string.IsNullOrWhiteSpace(_options.BaseUrl)
             || !string.IsNullOrWhiteSpace(_options.ApiKey);
 

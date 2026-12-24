@@ -75,6 +75,12 @@ public static class ApiRoutes
                 : $"{Base}?location={Uri.EscapeDataString(location)}";
     }
 
+    public static class Llm
+    {
+        /// <summary>The model providers this server offers, by name.</summary>
+        public const string Providers = "/api/llm/providers";
+    }
+
     public static class Settings
     {
         public const string Base = "/api/settings";

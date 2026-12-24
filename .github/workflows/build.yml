@@ -1,0 +1,44 @@
+name: Build
+
+# Builds every project, the Android and Windows apps included, with the SDK that
+# global.json pins. Warnings are errors, and that covers NuGet security
+# advisories: a red run with no code change usually means a package needs
+# updating in Directory.Packages.props.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Windows, because DataManager is WPF and the MAUI app targets Windows too.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install the MAUI workload
+        run: dotnet workload install maui
+
+      - name: Restore
+        run: dotnet restore ADA-MKII.slnx
+
+      - name: Check the layering rules
+        shell: pwsh
+        run: ./.claude/skills/ada-dev/scripts/check-layering.ps1
+
+      - name: Build
+        run: dotnet build ADA-MKII.slnx --no-restore

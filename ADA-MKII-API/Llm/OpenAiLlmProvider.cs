@@ -18,9 +18,10 @@ namespace ADA_MKII_API.Llm;
 /// pointing <see cref="OpenAiOptions.BaseUrl"/> elsewhere is all that is needed
 /// to leave OpenAI entirely.
 /// </summary>
-public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options) : ILlmProvider
+public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options, IOptions<LlmCatalogOptions> catalog) : ILlmProvider
 {
     private readonly OpenAiOptions _options = options.Value;
+    private readonly LlmCatalogOptions _catalog = catalog.Value;
 
     public string Name => "openai";
 
@@ -30,14 +31,22 @@ public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options) : ILlmPro
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var client = CreateClient(request.Model, request.Endpoint);
+        var named = request.Provider is null ? null : FindProvider(request.Provider);
+
+        var client = named is null
+            ? CreateClient(request.Model, request.Endpoint)
+            : CreateClient(request.Model, named);
 
         var messages = request.Messages.Select(ToChatMessage).ToList();
         var chatOptions = new ChatCompletionOptions
         {
             MaxOutputTokenCount = request.MaxOutputTokens,
-            Temperature = (float)request.Temperature,
         };
+
+        if (named?.SendTemperature ?? true)
+        {
+            chatOptions.Temperature = (float)request.Temperature;
+        }
 
         foreach (var tool in request.Tools)
         {
@@ -129,6 +138,21 @@ public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options) : ILlmPro
         public LlmToolCall Build() =>
             new(_id ?? string.Empty, _name ?? string.Empty, _arguments.ToString());
     }
+
+    private LlmProviderOptions FindProvider(string name) =>
+        _catalog.Providers.TryGetValue(name, out var provider) && provider.IsOffered
+            ? provider
+            : throw new InvalidOperationException($"No provider named '{name}' is configured.");
+
+    /// <summary>
+    /// A provider the operator set up. Its key goes to its own address and only
+    /// there, because both come from the same configuration entry - a user picks
+    /// the name and can influence neither.
+    /// </summary>
+    private static ChatClient CreateClient(string model, LlmProviderOptions provider) => new(
+        model,
+        new ApiKeyCredential(string.IsNullOrWhiteSpace(provider.ApiKey) ? "not-required" : provider.ApiKey),
+        new OpenAIClientOptions { Endpoint = provider.Endpoint });
 
     private ChatClient CreateClient(string model, Uri? requested)
     {
