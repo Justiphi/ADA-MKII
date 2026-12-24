@@ -31,6 +31,9 @@ public static class AdaClientServiceCollectionExtensions
         services.AddHttpClient<IAuthClient, HttpAuthClient>(ConfigureClient)
             .AddStandardResilienceHandler(ConfigureResilience);
 
+        services.AddHttpClient<IWebSearchCatalog, HttpWebSearchCatalog>(ConfigureClient)
+            .AddStandardResilienceHandler(ConfigureResilience);
+
         services.AddHttpClient<INoteStore, HttpNoteStore>(ConfigureClient)
             .AddStandardResilienceHandler(ConfigureResilience);
 

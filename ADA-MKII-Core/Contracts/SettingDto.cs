@@ -66,6 +66,12 @@ public static class SettingKeys
     /// </summary>
     public const string PcControlEnabled = "pc.enabled";
 
+    /// <summary>Whether ADA may look things up on the web. On by default.</summary>
+    public const string WebEnabled = "web.enabled";
+
+    /// <summary>Name of the search service to use. Blank means the server's first.</summary>
+    public const string WebProvider = "web.provider";
+
     public const string UseElevenLabs = "voice.useElevenLabs";
     public const string VoiceId = "voice.voiceId";
 

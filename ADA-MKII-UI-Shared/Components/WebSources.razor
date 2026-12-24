@@ -1,0 +1,27 @@
+@using ADA_MKII_Core.Contracts
+
+@* The site's name is shown because a page can give itself any title it likes. *@
+@if (Sources.Count > 0)
+{
+    <div class="web-sources">
+        <span>Looked at</span>
+        <ul>
+            @foreach (var source in Sources)
+            {
+                if (Uri.TryCreate(source.Url, UriKind.Absolute, out var address) && address.Scheme is "http" or "https")
+                {
+                    <li>
+                        <a href="@address.AbsoluteUri" target="_blank" rel="noopener noreferrer nofollow" title="@source.Title">
+                            <strong>@address.Host</strong> @source.Title
+                        </a>
+                    </li>
+                }
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WebSource> Sources { get; set; } = [];
+}

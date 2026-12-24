@@ -3,6 +3,8 @@
 @using ADA_MKII_Core.Client
 @using ADA_MKII_Core.Contracts
 @using ADA_MKII_Core.Tools
+@using ADA_MKII_Core.Web
+@using ADA_MKII_UI_Shared.Components
 @using ADA_MKII_UI_Shared.Models
 @using System.Net.Http
 @using System.Globalization
@@ -87,6 +89,7 @@
                 {
                     <div class="bubble-tool">@ToolLabel(tool)</div>
                 }
+                <WebSources Sources="turn.Sources" />
                 @if (turn.TokensIn + turn.TokensOut > 0)
                 {
                     <div class="bubble-meta">@turn.TokensIn in / @turn.TokensOut out</div>
@@ -263,6 +266,8 @@
         "forget" => "Finding that memory…",
         "get_weather" => "Checking the weather…",
         "get_briefing" => "Putting your briefing together…",
+        WebTools.Search => "Searching the web…",
+        WebTools.Read => "Reading the page…",
         "pc_find_files" => "Looking on your PC…",
         _ when tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) => "Talking to your PC…",
         _ => $"Running {tool}…",
@@ -344,6 +349,10 @@
                         Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
                         usedPc |= evt.Text?.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) == true;
                         calendarTouched |= ChangesCalendar(evt.Text);
+                        break;
+
+                    case ChatStreamEvent.SourcesType when evt.Sources is { } sources:
+                        reply.Sources = [.. reply.Sources.Concat(sources).DistinctBy(s => s.Url)];
                         break;
 
                     case ChatStreamEvent.DoneType:

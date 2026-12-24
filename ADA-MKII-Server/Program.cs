@@ -94,6 +94,7 @@ app.MapAuthEndpoints();
 app.MapConversationEndpoints();
 app.MapSettingsEndpoints();
 app.MapLlmEndpoints();
+app.MapWebEndpoints();
 app.MapChatEndpoints();
 app.MapNoteEndpoints();
 app.MapMemoryEndpoints();

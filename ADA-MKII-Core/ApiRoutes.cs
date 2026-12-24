@@ -92,6 +92,12 @@ public static class ApiRoutes
         public const string Providers = "/api/llm/providers";
     }
 
+    public static class Web
+    {
+        /// <summary>The search services this server offers, by name.</summary>
+        public const string SearchProviders = "/api/web/search-providers";
+    }
+
     public static class Pc
     {
         public const string Base = "/api/pc";

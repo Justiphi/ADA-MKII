@@ -5,6 +5,7 @@ using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Contracts;
 using ADA_MKII_Core.Logging;
 using ADA_MKII_Core.Tools;
+using ADA_MKII_Core.Web;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -21,6 +22,7 @@ public sealed class AssistantPipeline(
     ISettingsStore settings,
     IUsageStore usage,
     IToolRegistry tools,
+    IWebSearchCatalog searches,
     IMemoryStore memories,
     AssistantTurnContext turn,
     IOptions<AssistantOptions> options,
@@ -77,8 +79,16 @@ public sealed class AssistantPipeline(
         // Withheld rather than offered and refused, so an account that never
         // turned PC control on does not pay to describe it on every turn.
         var pcEnabled = await ResolveBoolAsync(SettingKeys.PcControlEnabled, false, cancellationToken);
+        var webEnabled = await ResolveBoolAsync(SettingKeys.WebEnabled, true, cancellationToken);
+        var canSearch = webEnabled && (await searches.ListAsync(cancellationToken)).Count > 0;
+
         var offeredTools = tools.Definitions
-            .Where(t => pcEnabled || !t.Name.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal))
+            .Where(t => t.Name switch
+            {
+                WebTools.Search => canSearch,
+                WebTools.Read => webEnabled,
+                _ => pcEnabled || !t.Name.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal),
+            })
             .ToList();
 
         // A provider the operator has since removed is refused rather than quietly
@@ -149,6 +159,15 @@ public sealed class AssistantPipeline(
 
         turn.PreviousReply = conversation.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant)?.Content;
 
+        // Only the user's own words. ADA's earlier replies may repeat what a web
+        // page said, so an address in one of those is not the user's choice.
+        foreach (var said in conversation.Messages.Where(m => m.Role == ChatRole.User))
+        {
+            turn.Addresses.AddMentionedIn(said.Content);
+        }
+
+        turn.Addresses.AddMentionedIn(request.Message);
+
         var grounding = await BuildGroundingAsync(cancellationToken);
 
         if (request.IsSpoken)
@@ -161,6 +180,7 @@ public sealed class AssistantPipeline(
         var buffer = new StringBuilder();
         var tokensIn = 0;
         var tokensOut = 0;
+        var outsideTextRead = false;
 
         // The tool loop: stream a reply, and if the model asked for tools instead
         // of answering, run them, append what they said, and ask again. Text and
@@ -168,15 +188,16 @@ public sealed class AssistantPipeline(
         // anything it says along the way is streamed through and kept.
         for (var iteration = 0; ; iteration++)
         {
+            // Stop offering tools on the final iteration, which forces the model
+            // to produce prose rather than asking for a call that would have
+            // nowhere to go.
+            var offeredNow = toolsEnabled && iteration < MaxToolIterations ? offeredTools : [];
+
             var llmRequest = new LlmRequest(model, history, maxTokens, temperature)
             {
                 Endpoint = provider is null ? endpoint : null,
                 Provider = provider?.Name,
-
-                // Stop offering tools on the final iteration, which forces the
-                // model to produce prose rather than asking for a call that
-                // would have nowhere to go.
-                Tools = toolsEnabled && iteration < MaxToolIterations ? offeredTools : [],
+                Tools = offeredNow,
             };
 
             var calls = new List<LlmToolCall>();
@@ -224,11 +245,36 @@ public sealed class AssistantPipeline(
 
             foreach (var call in calls)
             {
+                // A model can name a tool it was not offered, and text from a web
+                // page can tell it to, so what was offered is enforced here.
+                if (!offeredNow.Any(t => string.Equals(t.Name, call.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    history.Add(new LlmMessage(ChatRole.Tool, $"The tool '{call.Name}' is not available right now.") { ToolCallId = call.Id });
+                    continue;
+                }
+
                 yield return ChatStreamEvent.Tool(call.Name);
 
                 var result = await tools.InvokeAsync(call.Name, call.ArgumentsJson, cancellationToken);
 
                 history.Add(new LlmMessage(ChatRole.Tool, result.Content) { ToolCallId = call.Id });
+
+                if (result.Sources.Count > 0)
+                {
+                    yield return ChatStreamEvent.Consulted(result.Sources);
+                }
+
+                // From here the model may be following a stranger's orders, so it
+                // loses everything that could carry them out: changing records,
+                // the PC, and new searches, which could carry the user's own notes
+                // off this server. Calls made alongside this one still run; the
+                // model chose those before it had read anything.
+                outsideTextRead |= result.IsFromOutside;
+            }
+
+            if (outsideTextRead)
+            {
+                offeredTools.RemoveAll(t => t.Name != WebTools.Read);
             }
         }
 

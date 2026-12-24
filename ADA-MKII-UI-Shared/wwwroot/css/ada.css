@@ -1277,6 +1277,35 @@ textarea {
     font-style: italic;
 }
 
+/* Pages ADA consulted. One line each: the reply is what matters. */
+.web-sources {
+    flex-basis: 100%;
+    min-width: 0;
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+    color: var(--ada-muted);
+}
+
+.web-sources ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.web-sources a {
+    display: block;
+    padding: 0.3rem 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ada-muted);
+}
+
+.web-sources strong {
+    color: var(--ada-accent);
+    font-weight: 500;
+}
+
 /* ---- Weather ---- */
 
 .dash-weather {

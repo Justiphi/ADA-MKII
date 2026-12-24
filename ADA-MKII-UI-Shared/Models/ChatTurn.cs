@@ -23,6 +23,9 @@ public sealed class ChatTurn
     /// </summary>
     public string? ActiveTool { get; set; }
 
+    /// <summary>Web pages the reply drew on. Not persisted.</summary>
+    public IReadOnlyList<WebSource> Sources { get; set; } = [];
+
     public int TokensIn { get; set; }
 
     public int TokensOut { get; set; }

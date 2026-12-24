@@ -129,7 +129,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | Interface | Shape | Implementations |
 |---|---|---|
 | `ILlmProvider` | `IAsyncEnumerable<LlmDelta> StreamAsync(LlmRequest, CancellationToken)` | `OpenAiLlmProvider` and `EchoLlmProvider`, chosen per turn by `RoutingLlmProvider` (API) |
-| `IAssistantTool` | `Name`, `Description`, `JsonSchema`, `Task<ToolResult> InvokeAsync(JsonElement, CancellationToken)` | `CreateNoteTool`, `SearchNotesTool`, `CreateEventTool`, `ListEventsTool`, `RememberTool`, `RecallTool` (**Core**, see below); `WeatherTool` will be API |
+| `IAssistantTool` | `Name`, `Description`, `JsonSchema`, `Task<ToolResult> InvokeAsync(JsonElement, CancellationToken)` | `CreateNoteTool`, `SearchNotesTool`, `CreateEventTool`, `ListEventsTool`, `RememberTool`, `RecallTool` (**Core**, see below); `WeatherTool`, `WebSearchTool`, `ReadWebPageTool` (API) |
 | `IToolRegistry` | Discovery + dispatch of `IAssistantTool` | Core |
 | `IIntentDispatcher` | `Task<CommandResult?> TryHandleAsync(...)` — deterministic commands before the LLM | Core |
 | `IAssistantPipeline` | `IAsyncEnumerable<ChatStreamEvent> RunAsync(ChatRequest, CancellationToken)` — the one entry point | `AssistantPipeline` (Core, server-side) **and** `HttpAssistantPipeline` (Core, client-side over SSE) |
@@ -143,6 +143,9 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IMemoryStore` | `Create` / `ListRecent` / `Search` / `Delete` | `SqlMemoryStore` (Data), `HttpMemoryStore` (Core) |
 | `IWeatherProvider` | `GetForecastAsync(location, ct)`; null location means the account's setting | `OpenMeteoWeatherProvider` (API), `HttpWeatherProvider` (Core) |
 | `ILlmProviderCatalog` | `ListAsync(ct)`: names and suggested models only, never an address or key | `ConfiguredLlmProviderCatalog` (API), `HttpLlmProviderCatalog` (Core) |
+| `IWebSearchProvider` | `SearchAsync(WebSearchQuery, ct)`; `IsAvailable` | `TavilySearchProvider`, `BraveSearchProvider`, `OllamaSearchProvider`, `SearxngSearchProvider` (API) |
+| `IWebSearchCatalog` | `ListAsync(ct)`: names only, the default first | `ConfiguredWebSearchCatalog` (API), `HttpWebSearchCatalog` (Core) |
+| `IWebPageReader` | `ReadAsync(Uri, ct)`: a public page as plain text | `HttpWebPageReader` (API) |
 | `IBriefingProvider` | `GetAsync(timeZoneId, ct)` — the user's day in a few spoken sentences | `ComposedBriefingProvider` (Core, server-side), `HttpBriefingProvider` (Core) |
 | `IMicrophone` | `IAsyncEnumerable<short[]> CaptureAsync(ct)`, 16 kHz mono; `CancelsEcho` | `MauiMicrophone` (MAUI, per platform), `ArecordMicrophone` (Web, on a Pi) |
 | `IUtteranceSource` | `IAsyncEnumerable<Utterance> ListenAsync(CultureInfo, ct)`: whatever is said nearby, until cancelled | `MicrophoneUtteranceSource` and `RecogniserUtteranceSource` (Core) |
@@ -359,6 +362,21 @@ Shutdown and restart use `shutdown.exe /t 0` without `/f`. Any longer delay make
 
 Setup is in `deploy/PC-COMPANION.md`.
 
+## Web answers
+
+`web_search` and `read_web_page` let ADA answer from the web. Search services are configured under `Ada:Search:Providers:<name>` and chosen per account (`web.provider`); like AI providers, one that has been removed is refused, never replaced. `web.enabled` turns both tools off. Setup is in `deploy/WEB-ANSWERS.md`.
+
+**Web text is written by strangers, and some of it is written to hijack assistants. The rules, which any change here must keep:**
+
+1. **Once outside text is read, every other tool is gone for the rest of the turn.** A tool returning such text sets `ToolResult.IsFromOutside`, and `AssistantPipeline` then offers only `read_web_page`. Searching goes too, because a query could carry the user's memories off the server. **Any new tool that returns text from outside must set that flag.** Telling the model to ignore instructions is a courtesy, not the protection.
+2. **The pipeline runs only tools it offered in that step.** A model can name others.
+3. **The model cannot compose an address.** `KnownAddresses` holds those in the user's own messages and those a search returned this turn; anything else is refused, and the stored form is what gets opened. ADA's earlier replies do not count, nor do links inside a page.
+4. **`PublicInternet` checks the address at the moment of connecting**, on every redirect. It refuses home, loopback, link-local and Tailscale ranges, and all IPv6, because a device at home has an IPv6 address that looks public. Never fetch a page with any other handler. SearXNG's address is exempt because only the operator sets it.
+5. **Queries and addresses are not logged.** Both clients use `RemoveAllLoggers()`.
+6. **Replies are shown as plain text.** Rendering markdown would let a hijacked reply load an image whose address carries private data.
+
+What is left: a page can still make ADA say something false, which is why sources are on screen. The next message starts with every tool again, and ADA's own earlier reply is in front of the model then, but the web text is not.
+
 ## Solution hygiene
 
 | Item | Position |
@@ -374,7 +392,7 @@ Setup is in `deploy/PC-COMPANION.md`.
 | Android min API | **24.0**, not the MAUI default of 21 — `AddMauiBlazorWebView()` is only supported on Android 24+. |
 | Dev ports | Server `5100`/`7100`, Web `5200`/`7200`. Set deliberately so the two ASP.NET processes never collide. |
 | `Syncfusion.Maui.Toolkit` | **Remove.** XAML-only, therefore dead weight under Blazor Hybrid, and it requires a registered licence key at runtime. |
-| Testing | xUnit v3 + Shouldly in `tests/`, for Core so far, with hand-written fakes. `RecognitionTests` run Whisper on real recordings and are skipped unless `ADA_SPEECH_MODELS` names a directory for the model, as the `Test` workflow does. **Avoid FluentAssertions**, v8+ is commercially licensed. |
+| Testing | xUnit v3 + Shouldly in `tests/`, for Core and API, with hand-written fakes. `RecognitionTests` run Whisper on real recordings and are skipped unless `ADA_SPEECH_MODELS` names a directory for the model, as the `Test` workflow does. **Avoid FluentAssertions**, v8+ is commercially licensed. |
 
 ## Build-out sequence
 
@@ -429,6 +447,8 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     - Setup and what still has to be tried on real glasses: `deploy/ROKID-GLASSES.md`.
 
 17. **PC companion — built, never run on real Windows.** `ADA-MKII-Companion` plus the server, tools, settings switch and approval prompts described under "PC control". The rules, the link and its failure cases were tested against the running server, and the shared UI in a browser. The real program was run under Wine 9: sign-in, encrypted token, permissions window, opening an app, finding a file and opening it after approval all worked. **Unproven, because Wine lacks them or cannot show them:** the installed-app list, lock, sleep, restart, shutdown, media keys reaching a player, folders kept in OneDrive, and starting with Windows. No real model has called the `pc_*` tools either.
+
+18. **Web answers: COMPLETE, not yet used with a real search key or a real model.** See "Web answers" above. The whole path was run against the real server with a stand-in SearXNG and a stand-in model that obeyed a hostile page; every order was refused. The `Test` workflow reads one real page.
 
 ## Risks and standing rules
 

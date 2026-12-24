@@ -41,6 +41,12 @@ public sealed record ChatStreamEvent(
     /// <summary>ADA is doing something rather than talking. Carries the tool name.</summary>
     public const string ToolType = "tool";
 
+    /// <summary>Pages ADA has just consulted. May arrive more than once in a turn.</summary>
+    public const string SourcesType = "sources";
+
+    /// <summary>Set only on <see cref="SourcesType"/>.</summary>
+    public IReadOnlyList<WebSource>? Sources { get; init; }
+
     public static ChatStreamEvent Delta(string text) => new(DeltaType, Text: text);
 
     public static ChatStreamEvent Done(Guid conversationId, Guid messageId, LlmUsage usage) =>
@@ -55,6 +61,8 @@ public sealed record ChatStreamEvent(
     /// happening during the pause rather than explaining it once it is over.
     /// </summary>
     public static ChatStreamEvent Tool(string name) => new(ToolType, Text: name);
+
+    public static ChatStreamEvent Consulted(IReadOnlyList<WebSource> sources) => new(SourcesType) { Sources = sources };
 
     public static ChatStreamEvent Failed(string error) => new(ErrorType, Error: error);
 }

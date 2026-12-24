@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ADA_MKII_Core.Contracts;
 
 namespace ADA_MKII_Core.Abstractions;
 
@@ -12,6 +13,17 @@ namespace ADA_MKII_Core.Abstractions;
 /// </summary>
 public sealed record ToolResult(bool Ok, string Content)
 {
+    /// <summary>
+    /// The content includes text written by a stranger, such as a web page, which
+    /// may try to give the model orders. The pipeline answers by withdrawing every
+    /// tool that could act on them for the rest of the turn. Any tool that returns
+    /// such text must set this.
+    /// </summary>
+    public bool IsFromOutside { get; init; }
+
+    /// <summary>Pages to show the user beside the answer.</summary>
+    public IReadOnlyList<WebSource> Sources { get; init; } = [];
+
     public static ToolResult Success(string content) => new(true, content);
 
     public static ToolResult Failure(string reason) => new(false, reason);

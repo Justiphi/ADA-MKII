@@ -165,5 +165,6 @@ username and password.
    ask for exact alarms. An event added somewhere other than the phone reaches it
    the next time ADA starts there.
 
-To let ADA open things on this PC, see [PC-COMPANION.md](PC-COMPANION.md). If you
+To let ADA look things up on the web, see [WEB-ANSWERS.md](WEB-ANSWERS.md). To let
+her open things on this PC, see [PC-COMPANION.md](PC-COMPANION.md). If you
 have Rokid glasses, see [ROKID-GLASSES.md](ROKID-GLASSES.md).

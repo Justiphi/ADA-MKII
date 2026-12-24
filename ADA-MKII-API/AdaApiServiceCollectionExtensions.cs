@@ -1,6 +1,7 @@
 using ADA_MKII_API.Llm;
 using ADA_MKII_API.Tools;
 using ADA_MKII_API.Weather;
+using ADA_MKII_API.Web;
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Pipeline;
 using Microsoft.Extensions.Configuration;
@@ -53,6 +54,36 @@ public static class AdaApiServiceCollectionExtensions
         // Core: it is backed by an outbound integration, which is what this
         // project is for.
         services.AddScoped<IAssistantTool, WeatherTool>();
+
+        services.Configure<SearchOptions>(configuration.GetSection(SearchOptions.SectionName));
+
+        services.AddSingleton<IWebSearchProvider, TavilySearchProvider>();
+        services.AddSingleton<IWebSearchProvider, BraveSearchProvider>();
+        services.AddSingleton<IWebSearchProvider, OllamaSearchProvider>();
+        services.AddSingleton<IWebSearchProvider, SearxngSearchProvider>();
+        services.AddSingleton<ConfiguredWebSearchCatalog>();
+        services.AddSingleton<IWebSearchCatalog>(p => p.GetRequiredService<ConfiguredWebSearchCatalog>());
+
+        // What the user looks up is as private as what they say, and the built-in
+        // request logging writes addresses out.
+        services.AddHttpClient(SearchProvider.HttpClientName, client => client.MaxResponseContentBufferSize = 4 * 1024 * 1024)
+            .RemoveAllLoggers()
+            .AddStandardResilienceHandler(options =>
+            {
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(7);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+                options.Retry.MaxRetryAttempts = 1;
+            });
+
+        // No retries: a page that fails is one page, and the time is better spent
+        // on another.
+        services.AddHttpClient<IWebPageReader, HttpWebPageReader>()
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(PublicInternet.CreateHandler);
+
+        services.AddScoped<IAssistantTool, WebSearchTool>();
+        services.AddScoped<IAssistantTool, ReadWebPageTool>();
 
         return services;
     }

@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Calendar;
+using ADA_MKII_Core.Web;
 
 namespace ADA_MKII_Core.Pipeline;
 
@@ -24,6 +25,9 @@ public sealed class AssistantTurnContext(TimeProvider clock)
     /// delete things use it to check that a confirmation answers a question.
     /// </summary>
     public string? PreviousReply { get; set; }
+
+    /// <summary>The web addresses that may be opened this turn.</summary>
+    public KnownAddresses Addresses { get; } = new();
 
     /// <summary>Now, as an absolute instant.</summary>
     public DateTimeOffset Now => clock.GetUtcNow();

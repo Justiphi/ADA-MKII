@@ -39,6 +39,7 @@
         @if (Session.IsOn && Session.Reply is { } reply)
         {
             <p class="handsfree-said"><span>ADA</span> @reply</p>
+            <WebSources Sources="Session.Sources" />
         }
 
         @if (Session.Error is { } error)

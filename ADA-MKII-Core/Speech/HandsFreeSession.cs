@@ -119,6 +119,9 @@ public sealed partial class HandsFreeSession(
     /// </summary>
     public string Caption => _caption.Text;
 
+    /// <summary>The web pages her answer drew on.</summary>
+    public IReadOnlyList<WebSource> Sources { get; private set; } = [];
+
     public string? Error { get; private set; }
 
     /// <summary>Starts listening. Returns at once; progress shows in <see cref="Preparing"/>.</summary>
@@ -140,6 +143,7 @@ public sealed partial class HandsFreeSession(
             _quiet = Finished();
             Preparing = "Getting ready to listen\u2026";
             Error = Heard = Reply = null;
+            Sources = [];
 
             var previous = _run;
             var life = _life;
@@ -452,6 +456,7 @@ public sealed partial class HandsFreeSession(
     {
         Heard = command;
         Reply = Error = null;
+        Sources = [];
         Set(VoiceSessionState.Thinking);
 
         var sentences = Channel.CreateUnbounded<string>();
@@ -523,6 +528,11 @@ public sealed partial class HandsFreeSession(
 
                         break;
 
+                    case ChatStreamEvent.SourcesType when evt.Sources is { } sources:
+                        Sources = [.. Sources.Concat(sources).DistinctBy(s => s.Url)];
+                        Changed?.Invoke();
+                        break;
+
                     case ChatStreamEvent.DoneType:
                         _conversationId = evt.ConversationId ?? _conversationId;
                         failure = null;
@@ -565,6 +575,7 @@ public sealed partial class HandsFreeSession(
     {
         Reply = text;
         Error = null;
+        Sources = [];
         await SpeakAsync(SpeechText.ForSpeaking(text), cancellationToken);
     }
 

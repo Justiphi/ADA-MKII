@@ -11,6 +11,7 @@
 
   <!-- OUTBOUND integrations only: clients ADA calls. The inbound HTTP API is ADA-MKII-Server. -->
   <ItemGroup>
+    <PackageReference Include="AngleSharp" />
     <PackageReference Include="ElevenLabs-DotNet" />
     <PackageReference Include="OpenAI" />
   </ItemGroup>
