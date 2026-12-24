@@ -52,6 +52,8 @@ jobs:
           adb shell pidof io.github.justiphi.ada
           adb logcat -d | grep -iE "AndroidRuntime|monodroid|mono-rt|FATAL|DOTNET" | tail -60 > log.txt
           adb shell dumpsys package io.github.justiphi.ada | grep -E "versionCode|versionName"
+          tail -15 log.txt; grep -o 'text="[^"]*"' u.xml | sort -u | head -40
+          for f in *.png; do echo "IMG $f"; convert $f -resize 360x -quality 70 jpg:- | base64 -w 0; echo; done
           S
       - uses: reactivecircus/android-emulator-runner@v2
         with:
