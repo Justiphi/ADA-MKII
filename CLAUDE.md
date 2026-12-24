@@ -516,7 +516,7 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     - **LocalDB, not SQL Server Express**, so there is no service and no password. It belongs to a Windows user, which is why the server runs from sign-in to sign-out and not as a Windows service.
     - **Only two steps run as administrator**, each in its own short-lived copy: installing LocalDB (pinned by SHA-256) and Microsoft's setting for drives with sectors over 4 KB, common on new PCs and fatal to every version of SQL Server.
     - **The public app has no glasses support** (`IncludeRokidKit=false`), because Rokid's kit has no licence to be passed on. The version with it goes into a draft release, visible only to people who can write to the repository. Never attach it to a published release or a workflow run.
-    - **The phone app is signed with the `ANDROID_SIGNING_KEY` secret**, or with a throwaway key if there is none, in which case updates do not install over each other.
+    - **The phone app is signed with the `ANDROID_SIGNING_KEY` secret**, or with a throwaway key if there is none, in which case updates do not install over each other. A key takes effect from the next build, which running the workflow by hand on main also starts.
     - **The released app is not trimmed.** Turning trimming on makes it smaller and quicker to start, but what it breaks shows only at run time.
     - **Unproven:** signing in to Tailscale and sharing through it, SmartScreen, the drive setting, and the QR code on a real phone.
 
