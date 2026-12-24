@@ -201,7 +201,7 @@ public sealed class PictureTests
 
         var pipeline = new AssistantPipeline(
             _model, new NoCatalog(), _conversations, _settings, new NoUsage(),
-            new ToolRegistry(tools, NullLogger<ToolRegistry>.Instance), new NoCatalog(), new NoMemories(), turn, _recent, _me,
+            new ToolRegistry(tools, NullLogger<ToolRegistry>.Instance), new NoCatalog(), new NoMemories(), [], turn, _recent, _me,
             Options.Create(new AssistantOptions()), TimeProvider.System, NullLogger<AssistantPipeline>.Instance);
 
         var events = new List<ChatStreamEvent>();

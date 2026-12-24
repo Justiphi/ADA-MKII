@@ -25,6 +25,7 @@ public sealed class AssistantPipeline(
     IToolRegistry tools,
     IWebSearchCatalog searches,
     IMemoryStore memories,
+    IEnumerable<ITurnGrounding> surroundings,
     AssistantTurnContext turn,
     RecentPictures pictures,
     IAccountContext account,
@@ -210,6 +211,14 @@ public sealed class AssistantPipeline(
         if (request.Picture is not null)
         {
             grounding += $"{Environment.NewLine}{Environment.NewLine}The user's message comes with a picture. {PictureRules.Guidance}";
+        }
+
+        foreach (var surrounding in surroundings)
+        {
+            if (await surrounding.DescribeAsync(cancellationToken) is { } description)
+            {
+                grounding += Environment.NewLine + Environment.NewLine + description;
+            }
         }
 
         var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, new LlmMessage(ChatRole.User, message) { Picture = request.Picture });

@@ -69,6 +69,9 @@ public static class MauiProgram
         // Azure Speech later means changing this one registration - nothing above
         // ISpeechRecognitionEngine knows which engine is in use.
 #if ANDROID
+        // Saving a 3D model. Registered after AddAdaSharedUi, so it wins.
+        builder.Services.AddSingleton<IFileShare, ADA_MKII_UI.Files.AndroidFileShare>();
+
         // Rokid glasses, whose microphone takes over from the phone's while worn.
         builder.Services.AddSingleton<IGlasses, RokidGlasses>();
         builder.Services.AddSingleton<IPhotoCamera, AndroidPhotoCamera>();

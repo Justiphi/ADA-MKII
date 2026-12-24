@@ -34,6 +34,7 @@ public static class AdaDataServiceCollectionExtensions
         services.AddScoped<IMemoryStore, SqlMemoryStore>();
         services.AddScoped<ICalendarStore, SqlCalendarStore>();
         services.AddScoped<IAlarmStore, SqlAlarmStore>();
+        services.AddScoped<IDesignStore, SqlDesignStore>();
 
         return services;
     }

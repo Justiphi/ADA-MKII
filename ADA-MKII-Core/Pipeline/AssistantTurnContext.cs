@@ -17,6 +17,9 @@ namespace ADA_MKII_Core.Pipeline;
 /// </summary>
 public sealed class AssistantTurnContext(TimeProvider clock)
 {
+    /// <summary>This turn. Changes made under one id can be undone as one.</summary>
+    public Guid Id { get; } = Guid.CreateVersion7();
+
     /// <summary>The user's zone. UTC until the turn sets otherwise.</summary>
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
 

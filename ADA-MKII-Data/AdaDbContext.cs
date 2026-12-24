@@ -31,6 +31,8 @@ public sealed class AdaDbContext(DbContextOptions<AdaDbContext> options) : DbCon
 
     public DbSet<AlarmEntity> Alarms => Set<AlarmEntity>();
 
+    public DbSet<DesignEntity> Designs => Set<DesignEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -91,6 +93,20 @@ public sealed class AdaDbContext(DbContextOptions<AdaDbContext> options) : DbCon
             entity.Property(e => e.Content).IsRequired();
 
             // Every note query filters by owner first, then orders by recency.
+            entity.HasIndex(e => new { e.AccountId, e.UpdatedUtc }).IsDescending(false, true);
+
+            entity.HasOne(e => e.Account)
+                .WithMany()
+                .HasForeignKey(e => e.AccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DesignEntity>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Title).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.PartsJson).IsRequired();
+            entity.Property(e => e.Version).IsConcurrencyToken();
             entity.HasIndex(e => new { e.AccountId, e.UpdatedUtc }).IsDescending(false, true);
 
             entity.HasOne(e => e.Account)

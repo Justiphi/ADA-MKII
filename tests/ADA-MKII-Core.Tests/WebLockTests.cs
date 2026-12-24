@@ -169,7 +169,7 @@ public sealed class WebLockTests
         var pipeline = new AssistantPipeline(
             model, _store, _store, _store, _store,
             new ToolRegistry([_search, _read, _delete, _website], NullLogger<ToolRegistry>.Instance),
-            _store, _store,
+            _store, _store, [],
             turn ?? new AssistantTurnContext(TimeProvider.System),
             new RecentPictures(TimeProvider.System), _store,
             Options.Create(new AssistantOptions()),

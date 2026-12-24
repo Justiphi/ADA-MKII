@@ -49,7 +49,9 @@ public sealed class ToolRegistry : IToolRegistry
         {
             // Models do emit malformed JSON. Telling it so is cheaper than
             // failing the turn, and it usually gets it right on the retry.
-            return ToolResult.Failure($"Those arguments were not valid JSON: {ex.Message}");
+            // The usual cause is a long call cut off by the limit on reply length,
+            // where the same call again would be cut off in the same place.
+            return ToolResult.Failure($"Those arguments were not valid JSON: {ex.Message} If they were cut short, send less at a time.");
         }
 
         // Deliberately not logged with its arguments: a tool call carries the

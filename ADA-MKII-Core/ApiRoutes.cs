@@ -73,6 +73,26 @@ public static class ApiRoutes
         public static string Dismiss(Guid id) => $"{Base}/{id}/dismiss";
     }
 
+    /// <summary>3D models. Called designs in code, where "model" means the language model.</summary>
+    public static class Designs
+    {
+        public const string Base = "/api/designs";
+
+        /// <summary>How often the server proves the feed is alive. Both ends depend on it.</summary>
+        public const int HeartbeatSeconds = 20;
+
+        public const string Selection = $"{Base}/selection";
+
+        public static string ById(Guid id) => $"{Base}/{id}";
+
+        public static string Changes(Guid id) => $"{Base}/{id}/changes";
+
+        public static string Undo(Guid id) => $"{Base}/{id}/undo";
+
+        /// <summary>Changes as they happen (server-sent events).</summary>
+        public static string Feed(Guid? open) => open is null ? $"{Base}/feed" : $"{Base}/feed?open={open}";
+    }
+
     public static class Weather
     {
         public const string Base = "/api/weather";

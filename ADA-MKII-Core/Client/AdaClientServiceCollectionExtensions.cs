@@ -55,6 +55,16 @@ public static class AdaClientServiceCollectionExtensions
         services.AddHttpClient<ILlmProviderCatalog, HttpLlmProviderCatalog>(ConfigureClient)
             .AddStandardResilienceHandler(ConfigureResilience);
 
+        // Changes are not repeatable, so nothing but reads would be safe to retry;
+        // a lost one is reported instead. The feed stays open for hours.
+        services.AddHttpClient<IDesignStore, HttpDesignStore>((provider, client) =>
+        {
+            ConfigureClient(provider, client);
+            client.Timeout = TimeSpan.FromSeconds(12);
+        });
+
+        services.AddHttpClient<IDesignFeed, HttpDesignFeed>(ConfigureClient);
+
         // No resilience handler on the chat client: its total-request timeout
         // would abort a long streaming turn, and retrying a partially consumed
         // stream would double-charge for tokens already paid for.
