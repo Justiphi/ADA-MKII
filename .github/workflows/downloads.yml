@@ -79,11 +79,6 @@ jobs:
         timeout-minutes: 15
         run: ./deploy/windows/test-installer.ps1 -Installer ./ADA-Setup.exe
 
-      - name: Temporary checks
-        if: ${{ always() }}
-        shell: pwsh
-        run: ./.github/workflows/tmp-after.ps1
-
       - name: Keep the screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
