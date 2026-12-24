@@ -93,9 +93,14 @@ To fix that for good, on the PC:
    **Run with PowerShell**.
 2. On the GitHub page that opens, enter the name `ANDROID_SIGNING_KEY`, paste, and press
    **Add secret**.
+3. The key applies to versions built from then on. To build one now, open
+   [Downloads](https://github.com/Justiphi/ADA-MKII/actions/workflows/downloads.yml), choose **Run workflow**, and wait about
+   25 minutes. Then run the new installer on the PC, since that is where the phone gets
+   the app from.
 
-Do this before you first install the app, if you can. The key is also saved in your
-Documents folder. Keep it private and do not lose it.
+Do this before you first install the app on the phone, if you can. Otherwise uninstall
+the old one once more. The key is also saved in your Documents folder. Keep it private
+and do not lose it.
 
 ## If something goes wrong
 

@@ -1,7 +1,8 @@
 name: Downloads
 
 # Builds what people install: ADA-Setup.exe for Windows and ADA.apk for Android,
-# neither of which needs developer tools. Every change to main becomes a release:
+# neither of which needs developer tools. Every change to main becomes a release, and
+# so does running this by hand, which is how a new signing key is put to use:
 # https://github.com/Justiphi/ADA-MKII/releases/latest
 #
 # This repository is public, so everything here can be downloaded by anyone. No
@@ -97,7 +98,7 @@ jobs:
           compression-level: 0
 
   release:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     needs: [phone, windows]
     runs-on: ubuntu-latest
     permissions:
@@ -123,7 +124,7 @@ jobs:
   # anyone signed in to GitHub. A draft release is the one place that only people
   # who can write to this repository can see.
   glasses:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
