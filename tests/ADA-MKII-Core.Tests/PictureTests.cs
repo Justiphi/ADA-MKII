@@ -73,8 +73,8 @@ public sealed class PictureTests
     public async Task The_screen_is_seen_and_then_the_same_limits_apply()
     {
         ConnectPc(PcAccess.Allow);
-        _model.Calls("pc_look_at_screen", "delete_note");
-        _model.Calls("pc_open_app");
+        _model.Calls("pc_look_at_screen", "create_note");
+        _model.Calls("pc_open_app", "delete_note");
 
         var turn = Ask("What is this error?", null);
         await AnswerPc(PcResult.Success("ok") with { Picture = Photo });
@@ -87,6 +87,7 @@ public sealed class PictureTests
 
         Offered(0).ShouldContain("delete_note");
         Offered(1).ShouldBe(["create_note"]);
+        _create.Uses.ShouldBe(1);
         _delete.Uses.ShouldBe(0);
         _hub.Find(_me.AccountId)!.Commands.TryRead(out _).ShouldBeFalse();
     }

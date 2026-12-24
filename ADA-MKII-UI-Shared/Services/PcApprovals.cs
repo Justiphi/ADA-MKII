@@ -82,11 +82,16 @@ public sealed class PcApprovals(IPcControl pc)
         await RefreshAsync(cancellationToken);
     }
 
-    /// <summary>Hands the waiting picture over, once.</summary>
+    /// <summary>Hands the waiting picture over, once, and with it the notice that it was waiting.</summary>
     public Picture? TakePicture()
     {
-        var picture = Picture;
+        if (Picture is not { } picture)
+        {
+            return null;
+        }
+
         Picture = null;
+        DismissResult();
         return picture;
     }
 

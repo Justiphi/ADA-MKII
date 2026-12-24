@@ -21,6 +21,9 @@ public sealed class WindowsDesktop : IDesktop
 
     private const uint KeyUp = 0x0002;
 
+    /// <summary>Less than this either way is the taskbar or similar, not what anyone means by their window.</summary>
+    private const int SmallestWindow = 100;
+
     public void Open(string target)
     {
         using var process = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
@@ -97,7 +100,7 @@ public sealed class WindowsDesktop : IDesktop
         return Encode(smaller);
     }
 
-    /// <summary>The window without its invisible border, clipped to the monitors. Empty if there is none.</summary>
+    /// <summary>The window without its invisible border, clipped to the monitors. Empty if there is none worth picturing.</summary>
     private static Rectangle VisiblePartOf(nint window)
     {
         if (window == 0
@@ -109,7 +112,7 @@ public sealed class WindowsDesktop : IDesktop
 
         var bounds = Rectangle.FromLTRB(edges.Left, edges.Top, edges.Right, edges.Bottom);
         bounds.Intersect(SystemInformation.VirtualScreen);
-        return bounds is { Width: > 0, Height: > 0 } ? bounds : Rectangle.Empty;
+        return bounds is { Width: >= SmallestWindow, Height: >= SmallestWindow } ? bounds : Rectangle.Empty;
     }
 
     /// <summary>Quality is kept high enough for small text, and drops only if the result would be refused.</summary>

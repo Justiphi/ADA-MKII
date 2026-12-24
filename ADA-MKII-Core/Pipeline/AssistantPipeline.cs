@@ -166,16 +166,18 @@ public sealed class AssistantPipeline(
 
         turn.ConversationId = conversation.Id;
 
-        // Whether this turn contains a picture yet. From then on, only the tools
-        // in PictureRules may run.
-        var sawPicture = request.Picture is not null;
+        // Whether the model has been shown anything a stranger may have written.
+        // From then on, only the tools in PictureRules may run.
+        var outsideTextRead = request.Picture is not null;
 
         if (request.Picture is { } attached)
         {
             pictures.Keep(account.AccountId, conversation.Id, attached);
         }
-
-        var canLookAgain = pictures.Find(account.AccountId, conversation.Id) is not null;
+        else if (pictures.Find(account.AccountId, conversation.Id) is null)
+        {
+            offeredTools.RemoveAll(t => t.Name == LookAgainTool.ToolName);
+        }
 
         turn.PreviousReply = conversation.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant)?.Content;
 
@@ -186,7 +188,7 @@ public sealed class AssistantPipeline(
             grounding = SpokenGuidance + Environment.NewLine + Environment.NewLine + grounding;
         }
 
-        if (sawPicture)
+        if (request.Picture is not null)
         {
             grounding += $"{Environment.NewLine}{Environment.NewLine}The user's message comes with a picture. {PictureRules.Guidance}";
         }
@@ -203,19 +205,21 @@ public sealed class AssistantPipeline(
         // anything it says along the way is streamed through and kept.
         for (var iteration = 0; ; iteration++)
         {
+            if (outsideTextRead)
+            {
+                offeredTools.RemoveAll(t => !PictureRules.Allows(t.Name));
+            }
+
+            // Stop offering tools on the final iteration, which forces the model
+            // to produce prose rather than asking for a call that would have
+            // nowhere to go.
+            var offeredNow = toolsEnabled && iteration < MaxToolIterations ? [.. offeredTools] : new List<LlmToolDefinition>();
+
             var llmRequest = new LlmRequest(model, history, maxTokens, temperature)
             {
                 Endpoint = provider is null ? endpoint : null,
                 Provider = provider?.Name,
-
-                // Stop offering tools on the final iteration, which forces the
-                // model to produce prose rather than asking for a call that
-                // would have nowhere to go.
-                Tools = toolsEnabled && iteration < MaxToolIterations
-                    ? [.. offeredTools.Where(t => sawPicture
-                        ? PictureRules.Allows(t.Name)
-                        : canLookAgain || t.Name != LookAgainTool.ToolName)]
-                    : [],
+                Tools = offeredNow,
             };
 
             var calls = new List<LlmToolCall>();
@@ -265,11 +269,12 @@ public sealed class AssistantPipeline(
 
             foreach (var call in calls)
             {
-                // Checked here as well as in what is offered: a model can ask for
-                // a tool it was not offered this time but remembers from before.
-                if (sawPicture && !PictureRules.Allows(call.Name))
+                // A model can name a tool it was not offered, and writing in a
+                // picture can tell it to, so what was offered is enforced here.
+                if (!offeredNow.Any(t => string.Equals(t.Name, call.Name, StringComparison.OrdinalIgnoreCase)))
                 {
-                    history.Add(new LlmMessage(ChatRole.Tool, PictureRules.Refusal) { ToolCallId = call.Id });
+                    var refusal = outsideTextRead ? PictureRules.Refusal : $"The tool '{call.Name}' is not available right now.";
+                    history.Add(new LlmMessage(ChatRole.Tool, refusal) { ToolCallId = call.Id });
                     continue;
                 }
 
@@ -279,11 +284,10 @@ public sealed class AssistantPipeline(
 
                 history.Add(new LlmMessage(ChatRole.Tool, result.Content) { ToolCallId = call.Id });
 
-                if (result.Picture is not null)
-                {
-                    shown = result.Picture;
-                    sawPicture = true;
-                }
+                // Takes effect from the next reply. Calls made alongside this one
+                // still run; the model chose those before it had seen anything.
+                outsideTextRead |= result.IsFromOutside;
+                shown = result.Picture ?? shown;
             }
 
             // After every result, because results have to directly follow the

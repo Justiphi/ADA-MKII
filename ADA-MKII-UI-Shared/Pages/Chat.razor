@@ -65,6 +65,7 @@
         </button>
     </div>
 
+    <div class="chat-scroll">
     <div class="chat-log" role="log" aria-live="polite">
         @if (_turns.Count == 0 && !_busy)
         {
@@ -102,6 +103,7 @@
         {
             <div class="chat-error" role="alert">@_error</div>
         }
+    </div>
     </div>
 
     @if (_pictureUrl is not null)

@@ -13,10 +13,20 @@ namespace ADA_MKII_Core.Abstractions;
 /// </summary>
 public sealed record ToolResult(bool Ok, string Content)
 {
+    /// <summary>
+    /// The content includes text written by a stranger, such as a web page, which
+    /// may try to give the model orders. The pipeline answers by withdrawing every
+    /// tool that could act on them for the rest of the turn. Any tool that returns
+    /// such text must set this.
+    /// </summary>
+    public bool IsFromOutside { get; init; }
+
     /// <summary>Something for the model to look at, as well as read.</summary>
     public Picture? Picture { get; init; }
 
-    public static ToolResult Seen(string content, Picture picture) => new(true, content) { Picture = picture };
+    /// <summary>A picture always counts as from outside: anything can be written in one.</summary>
+    public static ToolResult Seen(string content, Picture picture) =>
+        new(true, content) { Picture = picture, IsFromOutside = true };
 
     public static ToolResult Success(string content) => new(true, content);
 

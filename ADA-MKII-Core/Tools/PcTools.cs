@@ -27,7 +27,9 @@ public abstract class PcTool(PcControlService pc) : IAssistantTool
     protected async Task<ToolResult> RequestAsync(string action, string? argument, CancellationToken cancellationToken)
     {
         var result = await Pc.RequestAsync(action, argument, cancellationToken);
-        return new ToolResult(result.Ok, result.Message) { Picture = result.Picture };
+        return result.Picture is { } picture
+            ? ToolResult.Seen(result.Message, picture)
+            : new ToolResult(result.Ok, result.Message);
     }
 }
 
