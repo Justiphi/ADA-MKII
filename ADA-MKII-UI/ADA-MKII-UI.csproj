@@ -42,6 +42,30 @@
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
 
+	<!--
+		The app that people download. PhoneRuntimes is set by the GitHub build, and here
+		rather than as RuntimeIdentifiers because that would reach every referenced
+		project too. Trimming is off because nothing has been checked against it: what it
+		breaks, it breaks at run time. Compiling ahead of time needs trimming.
+	-->
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<RuntimeIdentifiers Condition="'$(PhoneRuntimes)' != ''">$(PhoneRuntimes)</RuntimeIdentifiers>
+		<AndroidPackageFormat>apk</AndroidPackageFormat>
+		<PublishTrimmed>false</PublishTrimmed>
+		<RunAOTCompilation>false</RunAOTCompilation>
+	</PropertyGroup>
+
+	<!--
+		For the Windows installer. A plain runtime option on the command line would
+		reach the Android side as well, which then looks for a package that does not
+		exist; this is Microsoft's documented way round it.
+	-->
+	<PropertyGroup Condition="'$(RuntimeIdentifierOverride)' != '' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<RuntimeIdentifier>$(RuntimeIdentifierOverride)</RuntimeIdentifier>
+		<SelfContained>true</SelfContained>
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<!-- App Icon -->
 		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#071019" />
@@ -89,11 +113,23 @@
 		<RokidServer>https://maven.rokid.com/repository/maven-public/com/rokid/cxr</RokidServer>
 		<RokidCache>$(MSBuildThisFileDirectory)obj/rokid/</RokidCache>
 
+		<!--
+			Whether to build glasses support in. Off for the app that anyone can
+			download: Rokid's kit has no licence to pass it on. See deploy/ROKID-GLASSES.md.
+		-->
+		<IncludeRokidKit Condition="'$(IncludeRokidKit)' == ''">true</IncludeRokidKit>
+		<UseRokidKit Condition="'$(IncludeRokidKit)' == 'true' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">true</UseRokidKit>
+		<DefineConstants Condition="'$(UseRokidKit)' == 'true'">$(DefineConstants);ROKID</DefineConstants>
+
 		<!-- RokidLink's private callback classes cannot be bound, because the kit itself is not. Nothing needs them to be. -->
 		<MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);BG8605;BG8606</MSBuildWarningsAsMessages>
 	</PropertyGroup>
 
-	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+	<ItemGroup Condition="'$(UseRokidKit)' != 'true'">
+		<Compile Remove="Platforms/Android/Glasses/**" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(UseRokidKit)' == 'true'">
 		<RokidKit Include="client-l-1.1.2.aar" From="client-l/1.1.2"
 		          Sha256="4e79963ff5ad84e018783c74a17c6bedbebd3c6076bad3c00bce15250a4daf25" />
 		<RokidKit Include="cxr-service-bridge-1.0-20260715.121510-107.aar" From="cxr-service-bridge/1.0-SNAPSHOT"

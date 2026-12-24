@@ -3,7 +3,9 @@ using ADA_MKII_Core.Client;
 using ADA_MKII_Core.Glasses;
 using ADA_MKII_Core.Speech;
 using ADA_MKII_UI.Auth;
+#if ROKID
 using ADA_MKII_UI.Glasses;
+#endif
 using ADA_MKII_UI.Notifications;
 using ADA_MKII_UI.Speech;
 using ADA_MKII_UI_Shared;
@@ -71,10 +73,12 @@ public static class MauiProgram
 #if ANDROID
         // Saving a 3D model. Registered after AddAdaSharedUi, so it wins.
         builder.Services.AddSingleton<IFileShare, ADA_MKII_UI.Files.AndroidFileShare>();
+        builder.Services.AddSingleton<IPhotoCamera, AndroidPhotoCamera>();
+#endif
 
+#if ROKID
         // Rokid glasses, whose microphone takes over from the phone's while worn.
         builder.Services.AddSingleton<IGlasses, RokidGlasses>();
-        builder.Services.AddSingleton<IPhotoCamera, AndroidPhotoCamera>();
         builder.Services.AddSingleton<MauiMicrophone>();
         builder.Services.AddSingleton<IMicrophone>(provider => new RoutedMicrophone(
             provider.GetRequiredService<MauiMicrophone>(),

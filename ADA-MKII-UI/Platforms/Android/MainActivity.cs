@@ -1,4 +1,7 @@
+#if ROKID
 using ADA_MKII_UI.Glasses;
+#endif
+using ADA_MKII_UI_Shared.Services;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -15,12 +18,18 @@ namespace ADA_MKII_UI;
 [Activity(
     Theme = "@style/Maui.SplashTheme",
     MainLauncher = true,
+    Exported = true,
     LaunchMode = LaunchMode.SingleTop,
     // Without this the WebView is never resized for the on-screen keyboard, so
     // the chat composer and its Send button sit behind the IME: you can type,
     // but you cannot see what you typed or reach Send.
     WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+[IntentFilter(
+    [Intent.ActionView],
+    Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable],
+    DataScheme = ServerInvitation.Scheme,
+    DataHost = ServerInvitation.Host)]
 public class MainActivity : MauiAppCompatActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -59,8 +68,30 @@ public class MainActivity : MauiAppCompatActivity
             controller.AppearanceLightStatusBars = false;
             controller.AppearanceLightNavigationBars = false;
         }
+
+        // Not when Android is rebuilding the screen, which replays the old link.
+        if (savedInstanceState is null)
+        {
+            TakeInvitation(Intent);
+        }
     }
 
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        TakeInvitation(intent);
+    }
+
+    /// <summary>The link on the server's phone page, which carries the server's address.</summary>
+    private static void TakeInvitation(Intent? intent)
+    {
+        if (intent?.Action == Intent.ActionView)
+        {
+            IPlatformApplication.Current?.Services.GetRequiredService<ServerInvitation>().TryAccept(intent.DataString);
+        }
+    }
+
+#if ROKID
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
@@ -68,6 +99,7 @@ public class MainActivity : MauiAppCompatActivity
         // Rokid's app answers a request to use the glasses this way.
         RokidGlasses.OnActivityResult(requestCode, resultCode, data);
     }
+#endif
 }
 
 /// <summary>

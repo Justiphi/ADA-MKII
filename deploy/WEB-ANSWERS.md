@@ -21,7 +21,20 @@ go out from your own machine with no account attached to them.
 
 ## 2. Add it to the server
 
-From the repo root on the PC that runs ADA-MKII-Server, use one of these:
+**If you installed ADA with ADA-Setup.exe:** open PowerShell and paste this, with
+your key in place of `<key>`. For another service, change `Tavily` to `Brave` or `Ollama`.
+
+```powershell
+$file = "$env:LOCALAPPDATA\ADA\server.json"
+$settings = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json
+$settings.Ada | Add-Member -Force Search @{ Providers = @{ Tavily = @{ ApiKey = '<key>' } } }
+[IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 20))
+```
+
+Then sign out of Windows and back in, which restarts the server. Running it again
+replaces the search service.
+
+**If you run ADA from source,** use one of these from the repo root:
 
 ```powershell
 dotnet user-secrets set "Ada:Search:Providers:Tavily:ApiKey" "<key>" --project ADA-MKII-Server
@@ -42,7 +55,7 @@ dotnet user-secrets set "Ada:Search:Providers:SearXNG:BaseUrl" "http://localhost
 SearXNG refuses until `json` is added to `formats` under `search` in its
 `settings.yml`.
 
-Restart the server. On a VPS, put the same settings in `ada.env` instead; the
+Then restart the server. On a VPS, put the same settings in `ada.env` instead; the
 template lists them. With several set up, choose between them in
 **Settings > Web**.
 

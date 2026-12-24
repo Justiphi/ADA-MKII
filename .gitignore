@@ -396,3 +396,7 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# The Windows installer and what goes into it (deploy/windows)
+/dist/
+/ADA-Setup.exe

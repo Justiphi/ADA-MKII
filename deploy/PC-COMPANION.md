@@ -11,19 +11,16 @@ signed in to Windows.
 
 ---
 
-## 1. Build it
+## 1. Open it
 
-On the PC, from the repo root, in PowerShell:
+It was installed with ADA. Press **Let ADA use this PC** on the last page of ADA
+Setup, or open **ADA companion** from the Start menu.
 
-```powershell
-dotnet publish ADA-MKII-Companion -c Release -o "$env:LOCALAPPDATA\Programs\ADA Companion"
-```
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\ADA Companion\ADA-MKII-Companion.exe"
-```
-
-To update it later, choose **Exit** from its icon first, then run both again.
+If ADA runs on a different PC, run
+[ADA-Setup.exe](https://github.com/Justiphi/ADA-MKII/releases/latest/download/ADA-Setup.exe)
+on this one too, close ADA Setup without doing anything in it, and open **ADA
+companion**. If you tick **Start when I sign in to Windows** below, that is all this
+PC will run.
 
 ## 2. Sign in
 

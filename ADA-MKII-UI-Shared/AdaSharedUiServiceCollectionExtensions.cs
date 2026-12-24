@@ -37,6 +37,9 @@ public static class AdaSharedUiServiceCollectionExtensions
         // elsewhere. Scoped, because it reads the signed-in account's calendar.
         services.AddScoped<ReminderSync>();
 
+        // A server address handed to the app from outside, such as by a link.
+        services.TryAddSingleton<ServerInvitation>();
+
         // PC requests waiting for approval, shown by the shell on every page.
         services.AddScoped<PcApprovals>();
 
