@@ -75,6 +75,17 @@ public static class ApiRoutes
                 : $"{Base}?location={Uri.EscapeDataString(location)}";
     }
 
+    public static class Briefing
+    {
+        public const string Base = "/api/briefing";
+
+        /// <summary>The day as seen from a zone, or from UTC when it is not known.</summary>
+        public static string For(string? timeZoneId) =>
+            string.IsNullOrWhiteSpace(timeZoneId)
+                ? Base
+                : $"{Base}?timeZone={Uri.EscapeDataString(timeZoneId)}";
+    }
+
     public static class Llm
     {
         /// <summary>The model providers this server offers, by name.</summary>

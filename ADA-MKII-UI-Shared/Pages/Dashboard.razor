@@ -1,12 +1,17 @@
 @page "/"
 @using ADA_MKII_Core.Abstractions
 @using ADA_MKII_Core.Contracts
-@using ADA_MKII_UI_Shared.Components
+@using ADA_MKII_UI_Shared.Services
 @inherits AuthenticatedPage
 @inject ICalendarStore Calendar
 @inject INoteStore Notes
 @inject IMemoryStore Memories
 @inject IWeatherProvider Weather
+@inject IBriefingProvider Briefing
+@inject ITextToSpeechService Tts
+@inject VoicePreferences VoicePrefs
+@inject AssistantPresence Presence
+@implements IDisposable
 
 <PageTitle>ADA</PageTitle>
 
@@ -30,23 +35,34 @@
 
 <div class="dash">
 
-    <div class="dash-greeting">
-        <h1>@Greeting, @Session.Account!.DisplayName.</h1>
-        <p class="settings-hint">@TodayLabel</p>
+    <div class="hud">
+        <PresenceDial Now="@_now" Occurrences="@_today" />
+
+        <div class="hud-briefing">
+            <h1>@(_briefing?.Greeting ?? $"{Greeting}, {Session.Account!.DisplayName}.")</h1>
+
+            @foreach (var line in _briefing?.Lines ?? [])
+            {
+                <p class="@(line.Topic == BriefingTopic.Attention ? "hud-line hud-attention" : "hud-line")">@line.Text</p>
+            }
+
+            <div class="hud-actions">
+                <a class="composer-button" href="chat">Talk to ADA</a>
+
+                @if (_briefing is not null && Tts.IsSupported && VoicePrefs.Enabled)
+                {
+                    <button type="button" class="settings-back" @onclick="ToggleReadingAsync">
+                        @(_reading ? "Stop reading" : "Read it to me")
+                    </button>
+                }
+            </div>
+        </div>
     </div>
 
     @if (Error is not null)
     {
         <p class="dash-error" role="alert">@Error</p>
     }
-
-    <form class="dash-capture" @onsubmit="CaptureAsync" @onsubmit:preventDefault>
-        <input class="dash-capture-input" @bind="_capture" @bind:event="oninput"
-               placeholder="Jot something down…" aria-label="Quick note" disabled="@_saving" />
-        <button type="submit" class="composer-button" disabled="@(_saving || _capture.Trim().Length == 0)">
-            Save note
-        </button>
-    </form>
 
     @if (_weather is { } weather)
     {
@@ -158,6 +174,14 @@
                 <a class="dash-more" href="notes">All notes</a>
             </header>
 
+            <form class="dash-capture" @onsubmit="CaptureAsync" @onsubmit:preventDefault>
+                <input class="dash-capture-input" @bind="_capture" @bind:event="oninput"
+                       placeholder="Jot something down…" aria-label="Quick note" disabled="@_saving" />
+                <button type="submit" class="settings-back" disabled="@(_saving || _capture.Trim().Length == 0)">
+                    Save
+                </button>
+            </form>
+
             @if (_notes.Count == 0)
             {
                 <p class="dash-empty">No notes yet.</p>
@@ -210,6 +234,21 @@
 @code {
     private const int PreviewCount = 5;
 
+    /// <summary>The dial shows minutes, so there is nothing to redraw more often.</summary>
+    private static readonly TimeSpan ClockInterval = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// How often the page refetches itself. "Starts in 25 minutes" goes stale, and
+    /// this is a page people leave open.
+    /// </summary>
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+
+    private readonly CancellationTokenSource _closed = new();
+
+    private DateTimeOffset _now;
+    private BriefingDto? _briefing;
+    private bool _reading;
+
     private IReadOnlyList<EventOccurrenceDto> _today = [];
     private IReadOnlyList<EventOccurrenceDto> _upcoming = [];
     private IReadOnlyList<NoteDto> _notes = [];
@@ -223,8 +262,46 @@
     private string _capture = string.Empty;
     private bool _saving;
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (firstRender)
+        {
+            _ = KeepCurrentAsync();
+        }
+    }
+
+    private async Task KeepCurrentAsync()
+    {
+        using var timer = new PeriodicTimer(ClockInterval);
+        var refreshed = Clock.GetTimestamp();
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+            {
+                _now = Zone.ToLocal(Clock.GetUtcNow());
+
+                if (Session.IsSignedIn && Clock.GetElapsedTime(refreshed) >= RefreshInterval)
+                {
+                    refreshed = Clock.GetTimestamp();
+                    await ReloadAsync();
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was closed.
+        }
+    }
+
     protected override async Task LoadAsync()
     {
+        _now = Zone.ToLocal(Clock.GetUtcNow());
+
         var dayStart = Zone.TodayStart(Clock);
         var dayEnd = dayStart.AddDays(1);
         var weekEnd = dayStart.AddDays(8);
@@ -239,7 +316,62 @@
         _notes = await Notes.ListAsync(PreviewCount, CancellationToken.None);
         _memories = await Memories.ListRecentAsync(PreviewCount, CancellationToken.None);
 
+        await VoicePrefs.LoadAsync(CancellationToken.None);
+        await LoadBriefingAsync();
         await LoadWeatherAsync();
+    }
+
+    /// <summary>
+    /// Isolated like the weather: an app newer than the server it talks to gets a
+    /// 404 here, and that should cost the briefing rather than the page.
+    /// </summary>
+    private async Task LoadBriefingAsync()
+    {
+        try
+        {
+            _briefing = await Briefing.GetAsync(Zone.Id, CancellationToken.None);
+        }
+        catch (ADA_MKII_Core.Client.AdaApiException ex) when (!ex.IsAuthFailure)
+        {
+            _briefing = null;
+        }
+    }
+
+    private async Task ToggleReadingAsync()
+    {
+        if (_reading)
+        {
+            await Tts.StopAsync();
+            return;
+        }
+
+        if (_briefing is not { } briefing)
+        {
+            return;
+        }
+
+        _reading = true;
+        Presence.Set(VoiceSessionState.Speaking);
+
+        try
+        {
+            await Tts.SpeakAsync(briefing.ToSpeech(), _closed.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was closed mid-sentence.
+        }
+        finally
+        {
+            _reading = false;
+
+            // Unless something else has taken over since, such as a listen that
+            // interrupted this.
+            if (Presence.State == VoiceSessionState.Speaking)
+            {
+                Presence.Set(VoiceSessionState.Idle);
+            }
+        }
     }
 
     /// <summary>
@@ -296,14 +428,11 @@
         }
     }
 
-    private string Greeting => Zone.ToLocal(Clock.GetUtcNow()).Hour switch
-    {
-        < 12 => "Good morning",
-        < 18 => "Good afternoon",
-        _ => "Good evening",
-    };
-
-    private string TodayLabel => Zone.ToLocal(Clock.GetUtcNow()).ToString("dddd d MMMM", null);
+    /// <summary>
+    /// Stands in when there is no briefing. Not a switch on "&lt; 12": some .NET 10
+    /// SDKs read a leading less-than in a Razor file as the start of a tag.
+    /// </summary>
+    private string Greeting => _now.Hour >= 18 ? "Good evening" : _now.Hour >= 12 ? "Good afternoon" : "Good morning";
 
     private string TimeLabel(EventOccurrenceDto occurrence) =>
         occurrence.IsAllDay ? "all day" : Zone.ToLocal(occurrence.StartsUtc).ToString("HH:mm", null);
@@ -316,4 +445,10 @@
 
     private static string Excerpt(string content) =>
         content.Length <= 60 ? content : string.Concat(content.AsSpan(0, 60), "…");
+
+    public void Dispose()
+    {
+        _closed.Cancel();
+        _closed.Dispose();
+    }
 }

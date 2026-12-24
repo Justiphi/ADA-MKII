@@ -60,6 +60,7 @@ public sealed class AssistantPipeline(
         turn.SetZone(request.TimeZoneId);
 
         var systemPrompt = await ResolveAsync(SettingKeys.SystemPrompt, _defaults.SystemPrompt, cancellationToken);
+        var persona = await Persona.LoadAsync(settings, cancellationToken);
         var temperature = await ResolveDoubleAsync(SettingKeys.Temperature, _defaults.Temperature, cancellationToken);
         var maxTokens = await ResolveIntAsync(SettingKeys.MaxTokensPerTurn, _defaults.MaxOutputTokens, cancellationToken);
         var historyLimit = await ResolveIntAsync(SettingKeys.HistoryMessageLimit, _defaults.HistoryMessageLimit, cancellationToken);
@@ -134,7 +135,7 @@ public sealed class AssistantPipeline(
             cancellationToken);
 
         var grounding = await BuildGroundingAsync(cancellationToken);
-        var history = BuildPrompt(systemPrompt, grounding, conversation.Messages, historyLimit, request.Message);
+        var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, request.Message);
 
         var buffer = new StringBuilder();
         var tokensIn = 0;

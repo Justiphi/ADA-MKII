@@ -253,6 +253,11 @@ thread and stalls on an open-but-idle stream, which is exactly what an SSE
 connection is. Loop on the read instead:
 `while (await reader.ReadLineAsync(ct) is { } line)`.
 
+**`RZ1006` / `RZ1024` around a `switch` in a `.razor` file** - some .NET 10 SDKs
+(seen on 10.0.116) read a pattern that starts with a less-than sign, such as
+`< 12 => ...`, as the start of a tag. Write it as a conditional, or move it to a
+`.cs` file.
+
 **`MSB3027: could not copy … locked by ADA-MKII-Web`** — a head is still running
 from a previous preview. Stop it before rebuilding.
 

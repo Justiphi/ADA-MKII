@@ -7,5 +7,5 @@
     <!-- Matches the ada-bg custom property in the shared stylesheet. The system bars are
          transparent under edge-to-edge, so this is what shows through behind
          them once the content view is inset clear of the bars. -->
-    <color name="ada_window_background">#17171A</color>
+    <color name="ada_window_background">#071019</color>
 </resources>

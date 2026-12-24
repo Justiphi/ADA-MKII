@@ -10,6 +10,7 @@
 @inject ISpeechToTextService Stt
 @inject ITextToSpeechService Tts
 @inject ADA_MKII_UI_Shared.Services.VoicePreferences VoicePrefs
+@inject ADA_MKII_UI_Shared.Services.AssistantPresence Presence
 @inject IServerAddressProvider Server
 @inject IAuthClient Auth
 @inject ADA_MKII_UI_Shared.Services.SessionState Session
@@ -55,6 +56,7 @@
 <div class="chat">
 
     <div class="chat-toolbar">
+        <PresenceLine />
         <button type="button" class="chat-new" @onclick="NewConversation" disabled="@(_busy || _turns.Count == 0)">
             New chat
         </button>
@@ -63,7 +65,15 @@
     <div class="chat-log" role="log" aria-live="polite">
         @if (_turns.Count == 0 && !_busy)
         {
-            <p class="chat-empty">Ask ADA something to get started.</p>
+            <div class="chat-empty">
+                <p>What do you need?</p>
+                <div class="chat-suggestions">
+                    @foreach (var suggestion in Suggestions)
+                    {
+                        <button type="button" class="settings-back" @onclick="() => AskAsync(suggestion)">@suggestion</button>
+                    }
+                </div>
+            </div>
         }
 
         @foreach (var turn in _turns)
@@ -139,7 +149,24 @@
     private Guid? _conversationId;
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _listenCts;
-    private VoiceSessionState _voice = VoiceSessionState.Idle;
+
+    /// <summary>This page's own voice state, shared with every presence dial on screen.</summary>
+    private VoiceSessionState _voice
+    {
+        get;
+        set
+        {
+            field = value;
+            Presence.Set(value);
+        }
+    }
+
+    private static readonly string[] Suggestions =
+    [
+        "Brief me on today",
+        "What is next on my calendar?",
+        "Do I need a coat?",
+    ];
 
     protected override Task OnInitializedAsync() => ConnectAsync();
 
@@ -226,6 +253,8 @@
         "list_events" => "Checking your calendar…",
         "remember" => "Committing that to memory…",
         "recall" => "Remembering…",
+        "get_weather" => "Checking the weather…",
+        "get_briefing" => "Putting your briefing together…",
         _ => $"Running {tool}…",
     };
 
@@ -253,6 +282,12 @@
         }
     }
 
+    private async Task AskAsync(string message)
+    {
+        _draft = message;
+        await SendAsync();
+    }
+
     private async Task SendAsync()
     {
         var message = _draft.Trim();
@@ -273,6 +308,7 @@
         _turns.Add(reply);
 
         _cts = new CancellationTokenSource();
+        Presence.Set(VoiceSessionState.Thinking);
         var calendarTouched = false;
 
         try
@@ -289,10 +325,12 @@
                         // Any prose means the tool phase is over for now.
                         reply.ActiveTool = null;
                         reply.Content += evt.Text;
+                        Presence.Set(VoiceSessionState.Thinking);
                         break;
 
                     case ChatStreamEvent.ToolType:
                         reply.ActiveTool = evt.Text;
+                        Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
                         calendarTouched |= ChangesCalendar(evt.Text);
                         break;
 
@@ -341,6 +379,7 @@
             _busy = false;
             _cts?.Dispose();
             _cts = null;
+            Presence.Set(VoiceSessionState.Idle);
             StateHasChanged();
         }
 

@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Briefing;
 using ADA_MKII_Core.Pipeline;
 using ADA_MKII_Core.Tools;
 using Microsoft.Extensions.Configuration;
@@ -42,6 +43,9 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddScoped<IAssistantTool, ListEventsTool>();
         services.AddScoped<IAssistantTool, RememberTool>();
         services.AddScoped<IAssistantTool, RecallTool>();
+        services.AddScoped<IAssistantTool, BriefingTool>();
+
+        services.AddScoped<IBriefingProvider, ComposedBriefingProvider>();
 
         return services;
     }

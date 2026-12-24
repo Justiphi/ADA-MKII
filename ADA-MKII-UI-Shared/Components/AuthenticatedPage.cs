@@ -44,19 +44,27 @@ public abstract class AuthenticatedPage : ComponentBase
     /// <summary>A message to show the user, or null.</summary>
     protected string? Error { get; set; }
 
+    private bool _zoneRequested;
+
     protected override async Task OnInitializedAsync() => await ConnectAsync();
 
     /// <summary>
-    /// Resolves the browser's zone after the first render, then reloads, because
+    /// Resolves the browser's zone once the page is showing, then reloads, because
     /// which day counts as "today" depends on it. Interop cannot run any earlier
-    /// than this without a JS runtime to call into.
+    /// than a render without a JS runtime to call into.
+    ///
+    /// Not gated on <c>firstRender</c>: that render happens while the page is still
+    /// loading, so a page opened straight after signing in never asked, and spent
+    /// its life in the server's zone.
     /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || !Ready || Unreachable)
+        if (_zoneRequested || !Ready || Unreachable)
         {
             return;
         }
+
+        _zoneRequested = true;
 
         bool changed;
 
@@ -86,6 +94,9 @@ public abstract class AuthenticatedPage : ComponentBase
         {
             Error = null;
             await LoadAsync();
+
+            // A page that polls recovers by itself once the server answers again.
+            Unreachable = false;
         }
         catch (AdaUnreachableException)
         {

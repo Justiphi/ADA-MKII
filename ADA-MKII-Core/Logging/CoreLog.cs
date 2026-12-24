@@ -27,6 +27,12 @@ internal static partial class CoreLog
     public static partial void ToolLoopExhausted(ILogger logger, int limit);
 
     [LoggerMessage(
+        EventId = 2004,
+        Level = LogLevel.Warning,
+        Message = "The weather could not be fetched; the briefing leaves it out.")]
+    public static partial void BriefingWithoutWeather(ILogger logger, Exception exception);
+
+    [LoggerMessage(
         EventId = 2001,
         Level = LogLevel.Information,
         Message = "Turn complete on {Provider}/{Model}: {TokensIn} in, {TokensOut} out, {HistoryCount} history messages.")]
