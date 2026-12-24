@@ -64,11 +64,11 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
 
     public bool SupportsInterimResults => false;
 
-    public async Task<bool> PrepareAsync(IProgress<string>? progress, CancellationToken cancellationToken)
+    public async Task PrepareAsync(IProgress<string>? progress, CancellationToken cancellationToken)
     {
         if (_factory is not null)
         {
-            return true;
+            return;
         }
 
         await _prepareLock.WaitAsync(cancellationToken);
@@ -77,7 +77,7 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
         {
             if (_factory is not null)
             {
-                return true;
+                return;
             }
 
             var path = ModelPath;
@@ -90,22 +90,18 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
 
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-                // Write to a temporary name and move into place, so an interrupted
-                // download cannot leave a truncated file that looks valid.
-                var partial = path + ".partial";
-
-                await using (var source = await WhisperGgmlDownloader.Default
-                    .GetGgmlModelAsync(options.Model, cancellationToken: cancellationToken))
-                await using (var destination = File.Create(partial))
+                try
                 {
-                    await source.CopyToAsync(destination, cancellationToken);
+                    await DownloadAsync(path, cancellationToken);
                 }
-
-                File.Move(partial, path, overwrite: true);
+                catch (Exception ex) when (ex is HttpRequestException or IOException)
+                {
+                    throw new SpeechUnavailableException(
+                        "ADA needs to download her speech model once, and could not. Check this device's internet connection and try again.", ex);
+                }
             }
 
             _factory = WhisperFactory.FromPath(path);
-            return true;
         }
         finally
         {
@@ -113,9 +109,26 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
         }
     }
 
+    private async Task DownloadAsync(string path, CancellationToken cancellationToken)
+    {
+        // Write to a temporary name and move into place, so an interrupted
+        // download cannot leave a truncated file that looks valid.
+        var partial = path + ".partial";
+
+        await using (var source = await WhisperGgmlDownloader.Default
+            .GetGgmlModelAsync(options.Model, cancellationToken: cancellationToken))
+        await using (var destination = File.Create(partial))
+        {
+            await source.CopyToAsync(destination, cancellationToken);
+        }
+
+        File.Move(partial, path, overwrite: true);
+    }
+
     public async IAsyncEnumerable<SpeechPartial> TranscribeAsync(
         Stream wavPcm16k,
         CultureInfo culture,
+        string? expecting,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(wavPcm16k);
@@ -126,9 +139,27 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
             throw new InvalidOperationException("PrepareAsync must succeed before transcribing.");
         }
 
-        await using var processor = _factory.CreateBuilder()
-            .WithLanguage(culture.TwoLetterISOLanguageName)
-            .Build();
+        // A service without a locale runs in the invariant culture, whose language
+        // code is "iv" - which Whisper rejects.
+        var language = culture.Equals(CultureInfo.InvariantCulture) ? "en" : culture.TwoLetterISOLanguageName;
+
+        var builder = _factory.CreateBuilder()
+            .WithLanguage(language)
+            .WithAudioContextSize(AudioContext(wavPcm16k.Length));
+
+        // Keeps several candidate sentences open instead of the likeliest next word.
+        // On the test recordings it cost about 100 ms and turned "the plea mad milk"
+        // back into "please add milk".
+        builder.WithBeamSearchSamplingStrategy();
+
+        if (!string.IsNullOrWhiteSpace(expecting))
+        {
+            // Whisper takes this as what was said just before, and carries on in the
+            // same vein. Written as it should be spelled: "Hey Ada."
+            builder.WithPrompt(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(expecting.Trim()) + ".");
+        }
+
+        await using var processor = builder.Build();
 
         // Whisper emits one segment per utterance chunk. They are joined rather
         // than yielded individually: each is a piece of one sentence, not a
@@ -142,6 +173,24 @@ public sealed class WhisperRecognitionEngine(WhisperOptions options) : ISpeechRe
         }
 
         yield return new SpeechPartial(text.ToString().Trim(), IsFinal: true);
+    }
+
+    /// <summary>
+    /// How much of Whisper's fixed 30-second window to compute. It normally encodes
+    /// all of it however short the recording, so "hey ADA" would cost as much as
+    /// half a minute of speech. The window is 1500 steps, 50 to the second; the
+    /// margin and the minimum are there because a tight fit makes it repeat itself.
+    /// </summary>
+    private static int AudioContext(long wavBytes)
+    {
+        const int FullWindow = 1500;
+        const int Minimum = 512;
+        const int StepsPerSecond = 50;
+        const int Margin = 128;
+
+        var seconds = wavBytes / (double)(IMicrophone.SampleRate * sizeof(short));
+
+        return Math.Clamp((int)(seconds * StepsPerSecond) + Margin, Minimum, FullWindow);
     }
 
     private string ModelPath => Path.Combine(

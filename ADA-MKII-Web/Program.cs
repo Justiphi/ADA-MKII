@@ -58,37 +58,37 @@ builder.Services.AddAdaSharedUi();
 // many circuits are open.
 if (builder.Configuration.GetValue("Ada:Speech:OnDevice", defaultValue: false))
 {
-    builder.Services.AddSingleton(new AudioCaptureOptions(
+    builder.Services.AddSingleton(new AlsaOptions(
         builder.Configuration["Ada:Speech:AlsaDevice"] ?? "default"));
+
+    builder.Services.AddSingleton(new SegmenterOptions
+    {
+        MinimumLevel = builder.Configuration.GetValue("Ada:Speech:MinimumLevel", new SegmenterOptions().MinimumLevel),
+    });
 
     builder.Services.AddSingleton(new WhisperOptions(
         builder.Configuration["Ada:Speech:ModelDirectory"]
             ?? Path.Combine(AppContext.BaseDirectory, "speech"),
         builder.Configuration.GetValue("Ada:Speech:Model", defaultValue: GgmlType.Tiny)));
 
-    builder.Services.AddSingleton<IAudioCapture, ArecordAudioCapture>();
+    builder.Services.AddSingleton<IMicrophone, ArecordMicrophone>();
     builder.Services.AddSingleton<ISpeechRecognitionEngine, WhisperRecognitionEngine>();
     builder.Services.AddSingleton<ISpeechToTextService, EngineSpeechToTextService>();
     builder.Services.AddSingleton<ITextToSpeechService, SpeechDispatcherTextToSpeechService>();
+    builder.Services.AddSingleton<IUtteranceSource, MicrophoneUtteranceSource>();
 
-    // A wake word only where there is no button to press. Registered here and
-    // nowhere else, so every other head keeps push-to-talk and phase 1's
-    // reasoning stands untouched.
-    if (builder.Configuration.GetValue("Ada:Speech:WakeWord:Enabled", defaultValue: false))
-    {
-        builder.Services.AddSingleton(new WakeWordOptions(
-            builder.Configuration["Ada:Speech:WakeWord:Phrase"] ?? "hey ada",
-            builder.Configuration.GetValue("Ada:Speech:WakeWord:WindowSeconds", defaultValue: 3d),
-            builder.Configuration.GetValue("Ada:Speech:WakeWord:MinimumLevel", defaultValue: 0.015d)));
-
-        builder.Services.AddSingleton<IWakeWordDetector, WhisperWakeWordDetector>();
-    }
+    // A mirror has no button to press, so it listens from the moment it is up.
+    builder.Services.AddSingleton<IHandsFreeHost>(new PassiveHandsFreeHost(
+        builder.Configuration.GetValue("Ada:Speech:WakeWord:Enabled", defaultValue: false),
+        builder.Configuration["Ada:Speech:WakeWord:Phrase"]));
 }
 else
 {
     builder.Services.AddScoped<WebSpeechModule>();
     builder.Services.AddScoped<ISpeechToTextService, WebSpeechToTextService>();
     builder.Services.AddScoped<ITextToSpeechService, WebSpeechSynthesisService>();
+    builder.Services.AddScoped<IUtteranceSource, RecogniserUtteranceSource>();
+    builder.Services.AddSingleton<IHandsFreeHost>(new PassiveHandsFreeHost());
 }
 
 // A browser tab cannot be woken to deliver a reminder, so this head schedules

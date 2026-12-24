@@ -7,7 +7,6 @@ using ADA_MKII_UI.Speech;
 using ADA_MKII_UI_Shared;
 using ADA_MKII_UI_Shared.Speech;
 using Plugin.LocalNotification;
-using Plugin.Maui.Audio;
 using CommunityToolkit.Maui;
 using Microsoft.Extensions.Logging;
 
@@ -59,8 +58,8 @@ public static class MauiProgram
         // Recognition: microphone + engine, composed by Core. Swapping Whisper for
         // Azure Speech later means changing this one registration - nothing above
         // ISpeechRecognitionEngine knows which engine is in use.
-        builder.Services.AddSingleton(AudioManager.Current);
-        builder.Services.AddSingleton<IAudioCapture, MauiAudioCapture>();
+        builder.Services.AddSingleton<IMicrophone, MauiMicrophone>();
+        builder.Services.AddSingleton(new SegmenterOptions());
 
         // The engine is shared with the web head; only the model location is
         // ours to decide, because only this head knows where it may write.
@@ -69,6 +68,15 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<ISpeechRecognitionEngine, WhisperRecognitionEngine>();
         builder.Services.AddSingleton<ISpeechToTextService, EngineSpeechToTextService>();
+
+        // Hands-free. The session itself is shared UI state; the head says what it
+        // takes to keep listening on this kind of device.
+        builder.Services.AddSingleton<IUtteranceSource, MicrophoneUtteranceSource>();
+#if ANDROID
+        builder.Services.AddSingleton<IHandsFreeHost, AndroidHandsFreeHost>();
+#else
+        builder.Services.AddSingleton<IHandsFreeHost>(new PassiveHandsFreeHost());
+#endif
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

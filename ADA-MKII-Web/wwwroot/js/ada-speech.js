@@ -7,6 +7,9 @@
 
 let recognition = null;
 
+// Errors that asking again will not fix, as opposed to a dropped connection.
+const PERMANENT = new Set(['not-allowed', 'service-not-allowed', 'audio-capture']);
+
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
 export function recognitionSupported() {
@@ -23,7 +26,7 @@ export function synthesisSupported() {
  */
 export function startRecognition(dotNetRef, culture) {
     if (!recognitionSupported()) {
-        dotNetRef.invokeMethodAsync('OnError', 'Speech recognition is not supported in this browser.');
+        dotNetRef.invokeMethodAsync('OnError', 'Speech recognition is not supported in this browser. Chrome and Edge support it.', true);
         return false;
     }
 
@@ -47,7 +50,7 @@ export function startRecognition(dotNetRef, culture) {
             dotNetRef.invokeMethodAsync('OnEnded');
             return;
         }
-        dotNetRef.invokeMethodAsync('OnError', describeError(event.error));
+        dotNetRef.invokeMethodAsync('OnError', describeError(event.error), PERMANENT.has(event.error));
     };
 
     recognition.onend = () => dotNetRef.invokeMethodAsync('OnEnded');
@@ -56,7 +59,7 @@ export function startRecognition(dotNetRef, culture) {
         recognition.start();
         return true;
     } catch (err) {
-        dotNetRef.invokeMethodAsync('OnError', err?.message ?? 'Could not start listening.');
+        dotNetRef.invokeMethodAsync('OnError', err?.message ?? 'Could not start listening.', false);
         return false;
     }
 }
@@ -73,15 +76,27 @@ export function stopRecognition() {
     }
 }
 
+// Held here because Chrome garbage-collects an utterance nothing refers to, and
+// then never reports that it ended.
+let utterance = null;
+
+/**
+ * Speaks, resolving when playback ends or is cancelled. The caller relies on that
+ * to know when it may listen again without hearing itself.
+ */
 export function speak(text) {
     if (!synthesisSupported() || !text) {
-        return false;
+        return Promise.resolve();
     }
 
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    window.speechSynthesis.speak(utterance);
-    return true;
+
+    return new Promise((resolve) => {
+        utterance = new SpeechSynthesisUtterance(text);
+        utterance.onend = resolve;
+        utterance.onerror = resolve;
+        window.speechSynthesis.speak(utterance);
+    }).then(() => { });
 }
 
 export function stopSpeaking() {

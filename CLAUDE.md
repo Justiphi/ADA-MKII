@@ -141,7 +141,9 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IWeatherProvider` | `GetForecastAsync(location, ct)`; null location means the account's setting | `OpenMeteoWeatherProvider` (API), `HttpWeatherProvider` (Core) |
 | `ILlmProviderCatalog` | `ListAsync(ct)`: names and suggested models only, never an address or key | `ConfiguredLlmProviderCatalog` (API), `HttpLlmProviderCatalog` (Core) |
 | `IBriefingProvider` | `GetAsync(timeZoneId, ct)` — the user's day in a few spoken sentences | `ComposedBriefingProvider` (Core, server-side), `HttpBriefingProvider` (Core) |
-| `IWakeWordDetector` | `WaitForWakeWordAsync(ct)` — completes when the phrase is heard | `WhisperWakeWordDetector` (UI-Shared). Composed **only** by a head with no button to press; see the smart mirror below |
+| `IMicrophone` | `IAsyncEnumerable<short[]> CaptureAsync(ct)`, 16 kHz mono; `CancelsEcho` | `MauiMicrophone` (MAUI, per platform), `ArecordMicrophone` (Web, on a Pi) |
+| `IUtteranceSource` | `IAsyncEnumerable<Utterance> ListenAsync(CultureInfo, ct)`: whatever is said nearby, until cancelled | `MicrophoneUtteranceSource` and `RecogniserUtteranceSource` (Core) |
+| `IHandsFreeHost` | `Began()` / `Ended()`, `StartAutomatically`, `DefaultPhrase`; device-local | `AndroidHandsFreeHost` (MAUI), `PassiveHandsFreeHost` (Core) |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
 
@@ -248,13 +250,33 @@ Use **source-generated `[LoggerMessage]` methods**, not `logger.LogInformation(.
 
 **Flow:** mic → STT partials stream into the composer → final transcript → `POST /api/chat` (SSE) → assistant deltas render → completed text → `ITextToSpeechService.SpeakAsync`.
 
-Push-to-talk only. **No wake word** in phase 1 — the battery and false-trigger cost is not yet worth it. **Barge-in:** starting a listen must call `StopAsync()` on TTS first.
+Two ways in. **Push-to-talk** is the chat page's microphone button, and ends when the speaker pauses or presses again. Starting it must call `StopAsync()` on TTS first. **Hands-free** is below.
+
+### Hands-free
+
+Phase 1 ruled out a wake word on the phone. That was reversed when full voice control became a goal: getting through a day without typing is impossible if every request starts with a button.
+
+`HandsFreeSession` (Core) holds the conversation: wait for the wake phrase, answer aloud a sentence at a time, take follow-ups without the phrase for eight seconds, go back to waiting. It is a service and not part of a page, so it survives navigation and, on Android, the screen going off. `HandsFreeBar` in the layout only watches it.
+
+```
+IMicrophone → UtteranceSegmenter → ISpeechRecognitionEngine → HandsFreeSession → IAssistantPipeline
+              (cuts at pauses)      (Whisper)                  (WakePhrase)       → SpeechText → ITextToSpeechService
+```
+
+- **Utterances, not slices.** `UtteranceSegmenter` finds speech by loudness against a noise floor that follows the room. The mirror's first detector transcribed fixed three-second slices and missed any phrase that fell across a boundary.
+- **The wake phrase is found in the transcript**, one letter of slack per word, because "Ada" is transcribed as Ida or Aida about as readily. Everything loud enough to be speech is therefore transcribed. A purpose-built keyword spotter would be cheaper on battery and would sit in `MicrophoneUtteranceSource`, ahead of the engine.
+- **The wake phrase is also given to Whisper as a hint** (`expecting`). Without it "hey ADA" said on its own came back as "Hey hey, the...". `RecognitionTests` checks that the hint does not make her hear her name in noise or other speech.
+- **Interrupting her by voice needs echo cancellation.** Where `CancelsEcho` is false, listening stops while she speaks, or she answers herself. Only Android claims it. While she is busy, only the wake phrase or a plain "stop" counts.
+- **In a browser the audio does leave the device.** `RecogniserUtteranceSource` restarts the Web Speech API for ever, which in Chrome and Edge streams everything in earshot to the browser maker. The UI says so beside the switch; keep it that way.
+- **Android needs a foreground service** of the microphone type (`ListeningService`), or the microphone goes silent once the app is not in front. It must start after `RECORD_AUDIO` is granted and while the app is visible, which is why `HandsFreeSession` asks for permission, then calls `Began()`, then prepares the model.
+- **`ITextToSpeechService.SpeakAsync` must not complete before playback does.** The microphone reopens on that signal.
+- **`ChatRequest.IsSpoken`** tells the model that it is being heard and not read, and that the words came from speech recognition.
 
 `UI-Shared` sees only the two interfaces plus a `VoiceSessionState` enum (`Idle | Listening | Thinking | Speaking`). The head supplies the implementation.
 
 | Head | STT | TTS |
 |---|---|---|
-| MAUI (Win/Android) | **Whisper.net**, on-device, via `ISpeechRecognitionEngine` ✅ | `Microsoft.Maui.Media.TextToSpeech.Default` ✅ |
+| MAUI (Win/Android) | **Whisper.net**, on-device, via `ISpeechRecognitionEngine` ✅. Android captures with `AudioRecord` from the echo-cancelled source, Windows with `Plugin.Maui.Audio` | `Microsoft.Maui.Media.TextToSpeech.Default` ✅ |
 | Web / Linux | JS module wrapping `webkitSpeechRecognition`, partials returned via `DotNetObjectReference` ✅ | `window.speechSynthesis` ✅ |
 | Web fallback (Firefox) | **Not built.** `POST /api/speech/stt` was specified and never implemented | **Not built.** `/api/speech/tts` likewise |
 | Pi / smart mirror | `arecord` (ALSA) → Whisper, in the web head's own process ✅ | `spd-say` (speech-dispatcher) ✅ |
@@ -273,7 +295,7 @@ The seam is deliberate, because this choice may not be permanent:
 ```
 UI  →  ISpeechToTextService            (Core; the only thing the UI sees)
        └─ EngineSpeechToTextService    (Core; wiring, identical on every head)
-            ├─ IAudioCapture           (head; microphone, platform work)
+            ├─ IMicrophone             (head; platform work)
             └─ ISpeechRecognitionEngine (SWAPPABLE — Whisper today, Azure later)
 ```
 
@@ -281,6 +303,7 @@ Adding Azure Speech means writing one `ISpeechRecognitionEngine` and changing on
 
 **Known costs of Whisper, and they are real:**
 - **No interim results.** Whisper transcribes a finished recording, so the user sees their words once, at the end, rather than as they speak. `SupportsInterimResults` reports this honestly. Azure Speech is the streaming alternative if that matters more than staying on-device.
+- **It always encodes a 30-second window.** `WhisperRecognitionEngine` shrinks that to fit the recording, or a two-word phrase would cost as much as half a minute of speech.
 - **A ~140 MB model** is downloaded on first use and cached, rather than shipped in the app package.
 - **No 32-bit ARM.** The native binaries cover `android-arm64-v8a`, `android-x86`, `android-x86_64` and `win-x64/arm64/x86`. `IsSupported` checks the architecture so the microphone is hidden rather than failing at first use.
 
@@ -319,7 +342,7 @@ On Windows, `SpeechToText.ListenAsync` can stall after emitting its first partia
 | Android min API | **24.0**, not the MAUI default of 21 — `AddMauiBlazorWebView()` is only supported on Android 24+. |
 | Dev ports | Server `5100`/`7100`, Web `5200`/`7200`. Set deliberately so the two ASP.NET processes never collide. |
 | `Syncfusion.Maui.Toolkit` | **Remove.** XAML-only, therefore dead weight under Blazor Hybrid, and it requires a registered licence key at runtime. |
-| Testing | xUnit v3 + NSubstitute + Shouldly in a `tests/` folder. Deferred — not part of the initial 8-project graph. **Avoid FluentAssertions**, v8+ is commercially licensed. |
+| Testing | xUnit v3 + Shouldly in `tests/`, for Core so far, with hand-written fakes. `RecognitionTests` run Whisper on real recordings and are skipped unless `ADA_SPEECH_MODELS` names a directory for the model, as the `Test` workflow does. **Avoid FluentAssertions**, v8+ is commercially licensed. |
 
 ## Build-out sequence
 
@@ -331,7 +354,7 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
 3. **LLM end-to-end — COMPLETE.** `AssistantPipeline` in Core, `OpenAiLlmProvider` in API, `POST /api/chat` as SSE, and the HTTP client (`HttpConversationStore`, `HttpSettingsStore`, `HttpAssistantPipeline`). Cost controls are in from the start: max output tokens, history trimming, per-message token persistence and a monthly token budget. **ADA works here with no UI at all.** When no provider key is configured the server falls back to `EchoLlmProvider`, so the pipeline is runnable and testable without a credential.
 4. **Blazor UI — COMPLETE.** `Chat.razor` in `UI-Shared`: streaming reply, Stop, New chat, per-turn token display, and typed error handling for auth failure and an unreachable server. Both heads compose `AddAdaClient()` + `AddAdaSharedUi()`. Verified end to end in the browser, and the MAUI Windows app was launched and confirmed to render the identical shared UI.
    Sign-in landed later with accounts: the shared login page plus `SecureStorageSessionStore` on MAUI and a circuit-scoped store on the web head.
-5. **Voice — COMPLETE, but unproven end to end.** `ISpeechToTextService`/`ITextToSpeechService` and `VoiceSessionState` in Core; Web Speech recognition and synthesis in the Web head; MAUI synthesis via Essentials and recognition via **Whisper.net** behind the swappable `ISpeechRecognitionEngine`; push-to-talk with barge-in in the shared UI; a settings page toggling voice and choosing the engine; Android `RECORD_AUDIO` + `<queries>` and the Windows microphone capability. **No audio has ever been transcribed** — the harness blocks microphone capture, so only synthesis and the error paths are verified. Server-side ElevenLabs remains deferred and opt-in.
+5. **Voice — COMPLETE.** `ISpeechToTextService`/`ITextToSpeechService` and `VoiceSessionState` in Core; Web Speech recognition and synthesis in the Web head; MAUI synthesis via Essentials and recognition via **Whisper.net** behind the swappable `ISpeechRecognitionEngine`; push-to-talk with barge-in in the shared UI; a settings page toggling voice and choosing the engine; Android `RECORD_AUDIO` + `<queries>` and the Windows microphone capability. **Recognition is proven on recordings**, a person's voice included, by the `Test` workflow, which also holds a hands-free conversation from audio alone. **No live microphone has been used** on a phone or a PC. Server-side ElevenLabs remains deferred and opt-in.
 6. **Android head — COMPLETE and run.** Manifest permissions and `ApplicationId` landed earlier; this phase added the runtime-configurable server address (`IServerAddressProvider` plus a field on the login screen) and an Android network security config that keeps cleartext HTTP off everywhere except the named development hosts. **Verified on a Pixel 8 Pro emulator, Android 16 / API 36**: sign-in, session restore from `SecureStorage`, streaming chat, the tool loop, notes, calendar, memories and weather all work against a server on `10.0.2.2:5100`. Running it found three things no build could: the Fast Deployment crash (see the `ada-dev` skill), the system-bar and keyboard insets (item 6a), and a reminder sync that never ran (item 10).
 
     **6a. System bars and the keyboard — fixed after the first run.** `targetSdkVersion=36` means Android lays the activity out edge-to-edge and, from Android 16, ignores the opt-out. The `BlazorWebView` therefore drew *under* the status bar, which put the shell header inside the bar's touch region: `Settings` and `Sign out` were not merely ugly, they were **impossible to press**. The keyboard was the mirror image — no `windowSoftInputMode`, so the WebView never resized and the chat composer sat behind the IME.
@@ -348,17 +371,19 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
 11. **Weather — COMPLETE.** `OpenMeteoWeatherProvider` in API, `GET /api/weather`, `HttpWeatherProvider` in Core, a `get_weather` tool, a dashboard card with current conditions and a five-day forecast, and a `weather.location` setting defaulting to `Tauranga, NZ`. Verified live against Open-Meteo, including the country-disambiguation case.
 12. **Discord.** Convert to a generic-host worker; slash commands → HTTP client → Server. Nothing depends on it; it is the proof that the client/server split is clean.
 
-13. **Raspberry Pi smart mirror — built, never run on a Pi.** A wall-mounted mirror is a head with no keyboard, no button and no browser speech, so it needed four things. `KioskSessionStore` takes a provisioned device token from configuration, because `ScopedSessionStore` deliberately forgets on reload and a mirror that reboots would sit on the login screen forever. `/mirror` renders through `MirrorLayout`, which has no navigation at all — chrome-free by construction rather than by CSS. `ArecordAudioCapture` and `SpeechDispatcherTextToSpeechService` give the web head real hardware, and `WhisperWakeWordDetector` lets it wait to be spoken to.
+13. **Raspberry Pi smart mirror — built, never run on a Pi.** A wall-mounted mirror is a head with no keyboard, no button and no browser speech, so it needed four things. `KioskSessionStore` takes a provisioned device token from configuration, because `ScopedSessionStore` deliberately forgets on reload and a mirror that reboots would sit on the login screen forever. `/mirror` renders through `MirrorLayout`, which has no navigation at all — chrome-free by construction rather than by CSS. `ArecordMicrophone` and `SpeechDispatcherTextToSpeechService` give the web head real hardware, and it runs the same `HandsFreeSession` as every other head, started from boot by `Ada:Speech:WakeWord:Enabled`.
 
     **Speech deliberately skips the browser here.** Chromium on Raspberry Pi OS cannot do speech recognition at all — distribution builds ship without the credentials Google's speech service needs — and the documented `/api/speech/*` fallback in the voice table above **does not exist**; it was never built. Since the web head runs *on* the Pi, it owns the microphone directly: ALSA in, `speech-dispatcher` out, Whisper in between, no audio leaving the device. `WhisperRecognitionEngine` moved from the MAUI head into `UI-Shared` for this, because both UI heads now need it and Core is not allowed a dependency like Whisper.net. Its `linux-arm64` binaries are why the Pi must run a 64-bit OS.
 
-    **Only run this on hardware you physically control.** Anyone who can reach the page is that account, with no login. All of it is off by default: `Ada:Kiosk:DeviceToken`, `Ada:Speech:OnDevice` and `Ada:Speech:WakeWord:Enabled` are each opt-in, so every other head keeps browser speech, push-to-talk and a session that forgets. Runbook in `deploy/RASPBERRY-PI-MIRROR.md`. **No part of the speech path has run on a Pi** — this machine has neither one nor a microphone, so only the build and the non-voice mirror are verified.
+    **Only run this on hardware you physically control.** Anyone who can reach the page is that account, with no login. All of it is off by default: `Ada:Kiosk:DeviceToken`, `Ada:Speech:OnDevice` and `Ada:Speech:WakeWord:Enabled` are each opt-in, so every other head keeps browser speech, a switch for hands-free and a session that forgets. Runbook in `deploy/RASPBERRY-PI-MIRROR.md`. **No part of the speech path has run on a Pi** — this machine has neither one nor a microphone, so only the build and the non-voice mirror are verified.
 
 14. **Character, display and briefing — COMPLETE on the web head, not yet seen on a phone.** The goal is an assistant *reminiscent of* JARVIS: original wording and design, never quotations, film assets or an imitation of the actor.
     - **Character** lives in `AssistantOptions.SystemPrompt`. `Persona` adds the two choices a user has, what ADA calls them and whether dry remarks are welcome (`persona.address`, `persona.dryWit`), after whichever system prompt is in force.
     - **The briefing is written by rule, not by the model** (`BriefingComposer`). It is on screen every time the app opens, so it has to be instant, free, and work before any AI provider is set up. Asked for in conversation, the `get_briefing` tool hands the same facts to the model to deliver in its own words. Its text is meant to be spoken: no symbols, no 24-hour times, one remark at most.
     - **`AssistantPresence` is the only thing that says what ADA is doing.** Whatever drives a conversation calls `Set(VoiceSessionState, detail)`; every `PresenceDial` follows. It reports state and never touches audio.
     - **The dial's ring is the user's day**, midnight at the bottom, with real events as arcs. Colours carry meaning: amber (`--ada-now`) is the present moment or something needing a decision, coral (`--ada-live`) is a live microphone. Do not use either as decoration.
+
+15. **Hands-free voice — COMPLETE, not yet tried on a phone.** See "Hands-free" above. ADA also gained `update_note`, `delete_note`, `update_event`, `cancel_event` and `forget`. **Deletions need two turns:** the tool refuses until ADA's previous reply asked a question, whatever the model claims, because requests are often misheard and there is no undo. Known gap: moving every occurrence of a repeating event brings back any single dates that had been skipped, since those are stored by their old start time.
 
 ## Risks and standing rules
 

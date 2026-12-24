@@ -43,6 +43,11 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddScoped<IAssistantTool, ListEventsTool>();
         services.AddScoped<IAssistantTool, RememberTool>();
         services.AddScoped<IAssistantTool, RecallTool>();
+        services.AddScoped<IAssistantTool, UpdateNoteTool>();
+        services.AddScoped<IAssistantTool, DeleteNoteTool>();
+        services.AddScoped<IAssistantTool, UpdateEventTool>();
+        services.AddScoped<IAssistantTool, CancelEventTool>();
+        services.AddScoped<IAssistantTool, ForgetTool>();
         services.AddScoped<IAssistantTool, BriefingTool>();
 
         services.AddScoped<IBriefingProvider, ComposedBriefingProvider>();

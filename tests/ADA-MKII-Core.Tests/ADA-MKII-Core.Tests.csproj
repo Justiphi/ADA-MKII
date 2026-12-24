@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests for Core. UI-Shared is referenced for the Whisper engine alone, so that
+    recognition can be run against real recordings.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ADA_MKII_Core.Tests</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <!-- Test names read as sentences, with underscores. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ADA-MKII-Core\ADA-MKII-Core.csproj" />
+    <ProjectReference Include="..\..\ADA-MKII-UI-Shared\ADA-MKII-UI-Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Audio\*.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

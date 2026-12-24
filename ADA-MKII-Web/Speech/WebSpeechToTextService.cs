@@ -75,8 +75,10 @@ public sealed class WebSpeechToTextService(WebSpeechModule module) : ISpeechToTe
     public void OnEnded() => _channel?.Writer.TryComplete();
 
     [JSInvokable]
-    public void OnError(string message) =>
-        _channel?.Writer.TryComplete(new InvalidOperationException(message));
+    public void OnError(string message, bool permanent) =>
+        _channel?.Writer.TryComplete(permanent
+            ? new SpeechUnavailableException(message)
+            : new InvalidOperationException(message));
 
     private async Task StopAsync()
     {

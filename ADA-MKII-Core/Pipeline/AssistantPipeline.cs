@@ -43,6 +43,11 @@ public sealed class AssistantPipeline(
     /// </summary>
     private const int AmbientMemoryCount = 8;
 
+    private const string SpokenGuidance =
+        "The user is speaking to you and may not be able to see a screen, so everything in your reply is "
+        + "read aloud, lists included. Their words come from speech recognition: allow for misheard words, "
+        + "and check before acting on one that matters.";
+
     public async IAsyncEnumerable<ChatStreamEvent> RunAsync(
         ChatRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -134,7 +139,15 @@ public sealed class AssistantPipeline(
             new AppendMessageRequest(ChatRole.User, request.Message),
             cancellationToken);
 
+        turn.PreviousReply = conversation.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant)?.Content;
+
         var grounding = await BuildGroundingAsync(cancellationToken);
+
+        if (request.IsSpoken)
+        {
+            grounding = SpokenGuidance + Environment.NewLine + Environment.NewLine + grounding;
+        }
+
         var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, request.Message);
 
         var buffer = new StringBuilder();

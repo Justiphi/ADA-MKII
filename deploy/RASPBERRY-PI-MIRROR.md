@@ -70,10 +70,10 @@ Ada__Speech__AlsaDevice=default
 Ada__Speech__ModelDirectory=/var/lib/ada/speech
 Ada__Speech__Model=Tiny
 
-# Wake word. Off by default; every other head keeps push-to-talk.
+# Listen for the wake phrase from boot. Off by default.
 Ada__Speech__WakeWord__Enabled=true
 Ada__Speech__WakeWord__Phrase=hey ada
-Ada__Speech__WakeWord__MinimumLevel=0.015
+Ada__Speech__MinimumLevel=0.006
 ```
 
 `arecord -l` lists capture devices if `default` is not the microphone you want; a
@@ -111,26 +111,23 @@ xset s off -dpms
 
 ## Tuning the wake word
 
-`MinimumLevel` is the setting that matters. It is an RMS threshold below which a
-slice of audio is discarded without being transcribed, and it is what keeps the
-Pi from running Whisper against an empty room around the clock. Too high and the
-mirror ignores you; too low and it burns CPU and Whisper starts inventing text
-from room noise.
-
-Raise it if the mirror wakes at nothing. Lower it if it ignores you from across
-the room.
+The mirror follows the noise level of the room by itself, so there is usually
+nothing to set. `MinimumLevel` is the loudness, as RMS from 0 to 1, below which
+nothing counts as speech. Raise it if a hissing microphone keeps the Pi busy;
+lower it if the mirror ignores you from across the room.
 
 A longer phrase triggers far more reliably than a short one - "hey ada" beats
 "ada" by a wide margin, because Whisper has more to match against.
 
 ## Known limits
 
-- **Slice boundaries.** The detector transcribes fixed windows, so a wake phrase
-  spoken exactly across a boundary is missed. Say it again.
-- **CPU.** Transcribing every non-silent slice is the honest, dependency-free
-  approach, not the efficient one. A purpose-built spotter (Porcupine,
-  openWakeWord) would cost a fraction; `IWakeWordDetector` is the seam to
-  replace when that matters.
+- **CPU.** Everything loud enough to be speech is transcribed, to look for the
+  wake phrase. A quiet room costs almost nothing; one with a television on costs
+  a transcription per sentence. A purpose-built spotter (Porcupine,
+  openWakeWord) would cost a fraction, and would sit in front of the recogniser
+  in `MicrophoneUtteranceSource`.
+- **No interrupting by voice.** The Pi hears itself through its own speakers, so
+  it stops listening while it talks.
 - **Voice quality.** `speech-dispatcher`'s default espeak-ng voice is
   intelligible and robotic. ElevenLabs is the good-sounding alternative, and is
   paid and opt-in.

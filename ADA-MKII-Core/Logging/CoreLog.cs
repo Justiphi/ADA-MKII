@@ -43,4 +43,16 @@ internal static partial class CoreLog
         int tokensIn,
         int tokensOut,
         int historyCount);
+
+    [LoggerMessage(
+        EventId = 2010,
+        Level = LogLevel.Error,
+        Message = "Hands-free listening failed.")]
+    public static partial void HandsFreeFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        EventId = 2011,
+        Level = LogLevel.Warning,
+        Message = "Listening was interrupted; attempt {Attempt} to resume.")]
+    public static partial void ListeningRetried(ILogger logger, Exception exception, int attempt);
 }

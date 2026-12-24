@@ -17,7 +17,10 @@ public interface ITextToSpeechService
 {
     bool IsSupported { get; }
 
-    /// <summary>Speaks the text, completing when playback finishes or is cancelled.</summary>
+    /// <summary>
+    /// Speaks the text, completing when playback finishes. Cancelling silences it
+    /// and completes normally.
+    /// </summary>
     Task SpeakAsync(string text, CancellationToken cancellationToken);
 
     /// <summary>

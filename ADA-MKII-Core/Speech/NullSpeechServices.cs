@@ -32,3 +32,27 @@ public sealed class NullTextToSpeechService : ITextToSpeechService
 
     public Task StopAsync() => Task.CompletedTask;
 }
+
+/// <summary>Continuous listening for heads that cannot listen.</summary>
+public sealed class NullUtteranceSource : IUtteranceSource
+{
+    public bool IsSupported => false;
+
+    public bool HearsWhileSpeaking => false;
+
+    public bool KeepsAudioOnDevice => true;
+
+    public Task<bool> RequestPermissionAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public Task PrepareAsync(IProgress<string>? progress, CancellationToken cancellationToken) =>
+        throw new SpeechUnavailableException("This device cannot listen.");
+
+    public async IAsyncEnumerable<Utterance> ListenAsync(
+        CultureInfo culture,
+        string wakePhrase,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+}
