@@ -2,7 +2,9 @@
 @using ADA_MKII_Core.Abstractions
 @using ADA_MKII_Core.Client
 @using ADA_MKII_UI_Shared.Services
+@using System.Net
 @using System.Net.Http
+@using System.Text.Json
 @inject IAuthClient Auth
 @inject SessionState Session
 @implements IDisposable
@@ -140,6 +142,20 @@
                 + (Server.CanEdit
                     ? "Check the address and that the server is running."
                     : "Check that the server is running.");
+        }
+        catch (AdaApiException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            // The server stops listening for a while, right password or not.
+            _error = "Too many sign-in attempts. Wait five minutes, then try again.";
+        }
+        catch (Exception ex) when (ex is AdaApiException or JsonException)
+        {
+            // Something answered, but not with a sign-in: ADA with a fault, or on a
+            // phone, an address that belongs to some other website.
+            _error = $"{Server.BaseAddress.Authority} answered, but could not sign you in. "
+                + (Server.CanEdit
+                    ? "Check that the address is ADA's, or try again shortly."
+                    : "Try again shortly.");
         }
         finally
         {
