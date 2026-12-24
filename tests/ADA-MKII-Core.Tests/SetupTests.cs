@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Client;
 using ADA_MKII_DataManager.Setup;
 using ADA_MKII_UI_Shared.Services;
 using Shouldly;
@@ -47,6 +49,17 @@ public sealed class SetupTests : IDisposable
 
         invitation.TryAccept(link).ShouldBeFalse();
         invitation.Address.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_new_phone_reaches_the_sign_in_page_without_asking_a_server()
+    {
+        using var http = new HttpClient(new Answer(_ => throw new InvalidOperationException("The server was asked.")))
+        {
+            BaseAddress = new Uri("http://localhost:5100"),
+        };
+
+        (await new HttpAuthClient(http, new NobodyYet()).GetCurrentAsync(Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -194,6 +207,15 @@ public sealed class SetupTests : IDisposable
     }
 
     private static HttpClient Answering(Func<JsonNode?, (HttpStatusCode Status, string Body)> answer) => new(new Answer(answer));
+
+    private sealed class NobodyYet : ISessionStore
+    {
+        public Task<string?> GetTokenAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+        public Task SetTokenAsync(string token, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task ClearAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
 
     private sealed class Answer(Func<JsonNode?, (HttpStatusCode Status, string Body)> answer) : HttpMessageHandler
     {

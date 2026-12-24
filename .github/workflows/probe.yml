@@ -53,6 +53,7 @@ jobs:
           adb logcat -d | grep -iE "AndroidRuntime|monodroid|mono-rt|FATAL|DOTNET" | tail -60 > log.txt
           adb shell dumpsys package io.github.justiphi.ada | grep -E "versionCode|versionName"
           tail -15 log.txt; grep -o 'text="[^"]*"' u.xml | sort -u | head -40
+          set +x
           for f in *.png; do echo "IMG $f"; python3 -c "from PIL import Image;import sys,io,base64;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((400,900));b=io.BytesIO();i.save(b,'JPEG');print(base64.b64encode(b.getvalue()).decode())" $f; echo; done
           S
           pip install pillow --break-system-packages -q
