@@ -60,6 +60,12 @@ public static class SettingKeys
     /// <summary>Whether ADA may make dry remarks. On by default.</summary>
     public const string PersonaDryWit = "persona.dryWit";
 
+    /// <summary>
+    /// Whether ADA may act on the user's PC at all. Off unless set to true. What
+    /// it may then do is decided on the PC itself, in the companion.
+    /// </summary>
+    public const string PcControlEnabled = "pc.enabled";
+
     public const string UseElevenLabs = "voice.useElevenLabs";
     public const string VoiceId = "voice.voiceId";
 

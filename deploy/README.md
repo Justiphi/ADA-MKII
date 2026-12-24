@@ -1,6 +1,7 @@
 # Deploying ADA to an Ubuntu VPS
 
 To run ADA on your own Windows PC instead, see [PC-AND-PHONE.md](PC-AND-PHONE.md).
+To let ADA open apps and find files on that PC, see [PC-COMPANION.md](PC-COMPANION.md).
 
 Two ASP.NET processes behind Apache, plus SQL Server on the same box. The split
 is deliberate: only `ADA-MKII-Server` holds the database credentials and provider

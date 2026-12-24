@@ -33,4 +33,17 @@ internal static partial class ServerLog
         Level = LogLevel.Information,
         Message = "Login succeeded for {Username}; issued a token for {Device}.")]
     public static partial void LoginSucceeded(ILogger logger, string username, string device);
+
+    // What the PC was asked to do is not logged, for the same reason messages are not.
+    [LoggerMessage(
+        EventId = 1004,
+        Level = LogLevel.Information,
+        Message = "PC companion connected: {Machine}.")]
+    public static partial void PcConnected(ILogger logger, string machine);
+
+    [LoggerMessage(
+        EventId = 1005,
+        Level = LogLevel.Information,
+        Message = "PC companion disconnected: {Machine}.")]
+    public static partial void PcDisconnected(ILogger logger, string machine);
 }

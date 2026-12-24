@@ -1,5 +1,6 @@
 @using ADA_MKII_Core.Abstractions
 @using ADA_MKII_Core.Speech
+@using ADA_MKII_Core.Tools
 @using ADA_MKII_UI_Shared.Services
 @implements IDisposable
 @inject HandsFree HandsFree
@@ -7,6 +8,7 @@
 @inject VoicePreferences Voice
 @inject AssistantPresence Presence
 @inject ReminderSync Reminders
+@inject PcApprovals PcRequests
 @inject IGlasses Glasses
 @inject ADA_MKII_Core.Glasses.GlassesDisplay Lens
 
@@ -112,12 +114,19 @@
         Refresh();
     }
 
-    /// <summary>An event made by voice needs its reminder just as much as one typed in.</summary>
+    /// <summary>
+    /// An event made by voice needs its reminder just as much as one typed in, and
+    /// a PC request made by voice needs its prompt on screen.
+    /// </summary>
     private void OnToolUsed(string tool)
     {
         if (tool.EndsWith("_event", StringComparison.Ordinal))
         {
             _ = InvokeAsync(() => Reminders.SyncAsync(CancellationToken.None));
+        }
+        else if (tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal))
+        {
+            _ = InvokeAsync(() => PcRequests.RefreshAsync(CancellationToken.None));
         }
     }
 

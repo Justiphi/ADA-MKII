@@ -2,6 +2,7 @@
 @using ADA_MKII_Core.Abstractions
 @using ADA_MKII_Core.Client
 @using ADA_MKII_Core.Contracts
+@using ADA_MKII_Core.Tools
 @using ADA_MKII_UI_Shared.Models
 @using System.Net.Http
 @using System.Globalization
@@ -17,6 +18,7 @@
 @inject NavigationManager Navigation
 @inject ADA_MKII_UI_Shared.Services.TimeZoneState Zone
 @inject ADA_MKII_UI_Shared.Services.HandsFree HandsFree
+@inject ADA_MKII_UI_Shared.Services.PcApprovals PcRequests
 @inject ADA_MKII_UI_Shared.Services.ReminderSync Reminders
 
 <PageTitle>ADA</PageTitle>
@@ -261,6 +263,8 @@
         "forget" => "Finding that memory…",
         "get_weather" => "Checking the weather…",
         "get_briefing" => "Putting your briefing together…",
+        "pc_find_files" => "Looking on your PC…",
+        _ when tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) => "Talking to your PC…",
         _ => $"Running {tool}…",
     };
 
@@ -315,6 +319,7 @@
 
         _cts = new CancellationTokenSource();
         Presence.Set(VoiceSessionState.Thinking);
+        var usedPc = false;
         var calendarTouched = false;
 
         try
@@ -337,6 +342,7 @@
                     case ChatStreamEvent.ToolType:
                         reply.ActiveTool = evt.Text;
                         Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
+                        usedPc |= evt.Text?.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) == true;
                         calendarTouched |= ChangesCalendar(evt.Text);
                         break;
 
@@ -389,6 +395,11 @@
             StateHasChanged();
         }
 
+        // Before speaking, so the prompt is on screen while ADA says it is there.
+        if (usedPc)
+        {
+            await PcRequests.RefreshAsync(CancellationToken.None);
+        }
         // Even after Stop or an error: the event may already have been saved. Not
         // awaited until the end, so it does not hold up the spoken reply.
         var reminders = calendarTouched ? Reminders.SyncAsync(CancellationToken.None) : Task.CompletedTask;
