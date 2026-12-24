@@ -1,0 +1,202 @@
+@page "/glasses"
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Glasses
+@using ADA_MKII_UI_Shared.Services
+@inherits AuthenticatedPage
+@implements IDisposable
+@inject IGlasses Lens
+@inject GlassesCheck Check
+@inject HandsFree HandsFree
+
+<PageTitle>Glasses — ADA</PageTitle>
+
+<div class="settings">
+
+    <h1>Glasses</h1>
+
+    @if (!Lens.IsSupported)
+    {
+        <p class="chat-empty">Glasses connect through the ADA app on an Android phone.</p>
+    }
+    else
+    {
+        <section class="settings-group">
+            <h2>Connection</h2>
+
+            <p role="status">@Status</p>
+
+            @if (Lens.Problem is { } problem)
+            {
+                <p class="chat-error" role="alert">@problem</p>
+            }
+
+            @if (Lens.State == GlassesState.Off)
+            {
+                <button type="button" class="composer-button" @onclick="ConnectAsync" disabled="@_busy">Connect</button>
+            }
+            else
+            {
+                @if (Lens.State == GlassesState.Waiting)
+                {
+                    <button type="button" class="composer-button" @onclick="ConnectAsync" disabled="@_busy">Open again</button>
+                }
+
+                <button type="button" class="settings-back" @onclick="DisconnectAsync" disabled="@_busy">Disconnect</button>
+            }
+        </section>
+
+        @if (Lens.State == GlassesState.Ready)
+        {
+            <section class="settings-group">
+                <h2>Check the lens</h2>
+
+                <p class="settings-hint">The lens shows a 1, which changes to a 2 after two seconds.</p>
+                <button type="button" class="composer-button" @onclick="ShowAsync" disabled="@_busy">Show the numbers</button>
+
+                <label class="settings-row">
+                    <input type="checkbox" checked="@Lens.RedrawsFully" @onchange="@(args => Lens.RedrawsFully = args.Value is true)" />
+                    <span>
+                        <span class="settings-label">The number stayed at 1</span>
+                        <span class="settings-hint">
+                            Tick this and try again. ADA will redraw the whole lens each time, which some versions
+                            of the glasses' software need and which may flicker.
+                        </span>
+                    </span>
+                </label>
+            </section>
+
+            <section class="settings-group">
+                <h2>Check the microphone</h2>
+
+                @if (HandsFree.Session.IsOn)
+                {
+                    <p class="settings-hint">Press Stop listening at the top of the page first. Only one thing can use the microphone.</p>
+                }
+                else
+                {
+                    <p class="settings-hint">
+                        Records five seconds from the glasses and shows what ADA heard. The first time, it also downloads
+                        the speech model, about 140 MB.
+                    </p>
+                }
+
+                <button type="button" class="composer-button" @onclick="ListenAsync" disabled="@(_busy || HandsFree.Session.IsOn)">
+                    Listen for five seconds
+                </button>
+
+                <div class="settings-status" role="status">
+                    @if (_progress is not null)
+                    {
+                        <p>@_progress</p>
+                    }
+                    else if (_heard is not null)
+                    {
+                        <p>@Verdict(_heard)</p>
+                    }
+                </div>
+            </section>
+
+            <section class="settings-group">
+                <h2>Talk to ADA</h2>
+                <p class="settings-hint">
+                    Turn on hands-free at the top of the page and say “@HandsFree.Phrase”. She listens through the
+                    glasses and shows her answer on the lens. Her voice comes from wherever the phone plays sound, which
+                    is the glasses when they are its Bluetooth audio device.
+                </p>
+            </section>
+        }
+
+        @if (_failure is not null)
+        {
+            <p class="chat-error" role="alert">@_failure</p>
+        }
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _leaving = new();
+    private bool _busy;
+    private string? _failure;
+    private string? _progress;
+    private MicrophoneCheck? _heard;
+
+    private string Status => Lens.State switch
+    {
+        GlassesState.Connecting => "Connecting…",
+        GlassesState.Waiting => "Waiting for the glasses. Put them on, and check that the Hi Rokid app shows them as connected.",
+        GlassesState.Ready when Lens.Battery is { } charge => $"Connected. Battery at {charge}%.",
+        GlassesState.Ready => "Connected.",
+        _ => "Not connected. Needs the Hi Rokid app on this phone, with your glasses paired in it.",
+    };
+
+    protected override void OnInitialized()
+    {
+        Lens.Changed += Refresh;
+        HandsFree.Session.Changed += Refresh;
+    }
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    private Task ConnectAsync() => RunAsync(Lens.ConnectAsync);
+
+    private Task DisconnectAsync() => RunAsync(Lens.DisconnectAsync);
+
+    private Task ShowAsync() => RunAsync(Check.ShowAsync);
+
+    private Task ListenAsync() => RunAsync(async token =>
+    {
+        _heard = null;
+        _heard = await Check.ListenAsync(new Progress<string>(OnProgress), token);
+    });
+
+    private void OnProgress(string text)
+    {
+        // Reports are posted, so the last one may arrive after the check has finished.
+        if (_busy)
+        {
+            _progress = text;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> act)
+    {
+        _busy = true;
+        _failure = null;
+
+        try
+        {
+            await act(_leaving.Token);
+        }
+        catch (OperationCanceledException) when (_leaving.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is SpeechUnavailableException or InvalidOperationException)
+        {
+            _failure = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            _progress = null;
+        }
+    }
+
+    private static string Verdict(MicrophoneCheck check) => check switch
+    {
+        { Received.Ticks: 0 } => "No sound arrived from the glasses.",
+        { IsSilent: true } => $"{check.Received.TotalSeconds:0.0} seconds arrived, but they were silent.",
+        { Text.Length: 0 } => $"Sound arrived, with a peak level of {check.Peak:P0}, but no words were recognised.",
+        _ => $"ADA heard: “{check.Text}” (peak level {check.Peak:P0}).",
+    };
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lens.Changed -= Refresh;
+        HandsFree.Session.Changed -= Refresh;
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

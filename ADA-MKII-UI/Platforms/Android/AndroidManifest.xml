@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+	<!--
+		Rokid's kit asks for Android 9. RokidGlasses does not touch it below Android 12.
+		The target has to be stated once this element exists: left out, it drops to
+		the kit's 28, which changes how permissions and background work behave. Keep
+		it level with the Android version being built against.
+	-->
+	<uses-sdk android:targetSdkVersion="36" tools:overrideLibrary="com.rokid.cxr.link, com.rokid.cxr" />
+
 	<!--
 		networkSecurityConfig keeps cleartext HTTP off everywhere except the
 		development hosts listed in that file. Without it, Android 9+ silently
@@ -43,5 +51,9 @@
 		<intent>
 			<action android:name="android.speech.RecognitionService" />
 		</intent>
+
+		<!-- Rokid's app, global and Chinese, through which ADA reaches the glasses. -->
+		<package android:name="com.rokid.sprite.global.aiapp" />
+		<package android:name="com.rokid.sprite.aiapp" />
 	</queries>
 </manifest>

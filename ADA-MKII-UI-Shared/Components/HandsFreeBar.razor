@@ -7,9 +7,12 @@
 @inject VoicePreferences Voice
 @inject AssistantPresence Presence
 @inject ReminderSync Reminders
+@inject IGlasses Glasses
+@inject ADA_MKII_Core.Glasses.GlassesDisplay Lens
 
 @* The hands-free conversation, on every page. It only watches: listening carries
-   on in HandsFreeSession whether or not this is on screen. *@
+   on in HandsFreeSession whether or not this is on screen. Injecting Lens is what
+   creates it; it shows the same conversation on smart glasses by itself. *@
 
 @if (Account.IsSignedIn && Session.IsSupported && Voice.Enabled)
 {
@@ -45,6 +48,7 @@
 
 @code {
     private bool _wasOn;
+    private bool _glassesRestored;
 
     private HandsFreeSession Session => HandsFree.Session;
 
@@ -74,6 +78,12 @@
     /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (Account.IsSignedIn && !_glassesRestored)
+        {
+            _glassesRestored = true;
+            await Glasses.RestoreAsync(CancellationToken.None);
+        }
+
         if (Account.IsSignedIn && Voice.Enabled)
         {
             try

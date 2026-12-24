@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Client;
 using ADA_MKII_Core.Contracts;
+using ADA_MKII_Core.Glasses;
 using ADA_MKII_Core.Logging;
 using Microsoft.Extensions.Logging;
 
@@ -74,6 +75,7 @@ public sealed partial class HandsFreeSession(
     private WakePhrase _wake = new(WakePhrase.Default);
     private Guid? _conversationId;
     private string? _lastReply;
+    private readonly CaptionPage _caption = new();
 
     public event Action? Changed;
 
@@ -110,6 +112,12 @@ public sealed partial class HandsFreeSession(
 
     /// <summary>Her answer so far.</summary>
     public string? Reply { get; private set; }
+
+    /// <summary>
+    /// The part of her answer being spoken, a small display's worth at a time. Unlike
+    /// <see cref="Reply"/> it keeps pace with her voice, not with the model.
+    /// </summary>
+    public string Caption => _caption.Text;
 
     public string? Error { get; private set; }
 
@@ -392,6 +400,7 @@ public sealed partial class HandsFreeSession(
         await Task.Yield();
         await previous;
 
+        _caption.Clear();
         var token = cts.Token;
 
         try
@@ -584,6 +593,8 @@ public sealed partial class HandsFreeSession(
 
             await foreach (var sentence in sentences.ReadAllAsync(cancellationToken))
             {
+                _caption.Add(sentence);
+                Changed?.Invoke();
                 await voice.SpeakAsync(sentence, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
             }

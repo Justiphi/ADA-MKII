@@ -164,3 +164,5 @@ username and password.
    then leave the app. Android may deliver the reminder late, because ADA does not
    ask for exact alarms. An event added somewhere other than the phone reaches it
    the next time ADA starts there.
+
+If you have Rokid glasses, [ROKID-GLASSES.md](ROKID-GLASSES.md) comes next.

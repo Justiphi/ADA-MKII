@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Glasses;
 using ADA_MKII_Core.Speech;
 using ADA_MKII_UI_Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +51,16 @@ public static class AdaSharedUiServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<HandsFreeSession>>()));
         services.AddScoped<HandsFree>();
+
+        // Smart glasses. Heads that can reach a pair register their own IGlasses.
+        services.TryAddSingleton<IGlasses, NullGlasses>();
+        services.AddScoped<GlassesDisplay>();
+
+        // The engine is absent on a head whose recognition is the browser's.
+        services.AddScoped(provider => new GlassesCheck(
+            provider.GetRequiredService<IGlasses>(),
+            provider.GetService<ISpeechRecognitionEngine>(),
+            provider.GetRequiredService<TimeProvider>()));
 
         return services;
     }

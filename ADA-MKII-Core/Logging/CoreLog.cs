@@ -55,4 +55,10 @@ internal static partial class CoreLog
         Level = LogLevel.Warning,
         Message = "Listening was interrupted; attempt {Attempt} to resume.")]
     public static partial void ListeningRetried(ILogger logger, Exception exception, int attempt);
+
+    [LoggerMessage(
+        EventId = 2020,
+        Level = LogLevel.Warning,
+        Message = "The glasses could not be drawn on.")]
+    public static partial void GlassesNotDrawn(ILogger logger, Exception exception);
 }
