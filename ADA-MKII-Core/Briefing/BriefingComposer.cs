@@ -373,7 +373,7 @@ public static class BriefingComposer
         string.IsNullOrWhiteSpace(e.Location) ? string.Empty : $", {e.Location.Trim()}";
 
     /// <summary>"9 am", "9:30 am". A speech engine reads both correctly; "09:00" it does not.</summary>
-    private static string Clock(DateTimeOffset time)
+    internal static string Clock(DateTimeOffset time)
     {
         if (time is { Minute: 0, Hour: 0 or 12 })
         {
@@ -388,7 +388,7 @@ public static class BriefingComposer
             : string.Create(CultureInfo.InvariantCulture, $"{hour}:{time.Minute:00} {suffix}");
     }
 
-    private static string Count(int value, string unit) =>
+    internal static string Count(int value, string unit) =>
         string.Create(CultureInfo.InvariantCulture, $"{value} {unit}{(Math.Abs(value) == 1 ? string.Empty : "s")}");
 
     private static string Number(int value) => value switch

@@ -47,6 +47,11 @@ internal static class ToolArgs
             : null;
     }
 
+    public static double? Number(JsonElement arguments, string name) =>
+        double.TryParse(String(arguments, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+
     public static bool? Bool(JsonElement arguments, string name)
     {
         if (!TryGet(arguments, name, out var value))

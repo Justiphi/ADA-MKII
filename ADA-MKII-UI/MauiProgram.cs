@@ -24,14 +24,22 @@ public static class MauiProgram
             .UseMauiApp<App>()
             .UseMauiCommunityToolkit()
             .UseLocalNotification(notifications =>
-                // One channel, so Android's per-channel settings let the user
-                // silence reminders without silencing the app entirely.
+                // Two channels, so Android's per-channel settings let the user
+                // silence reminders without silencing timers and alarms.
                 notifications.AddAndroid(android => android.AddChannel(
                     new Plugin.LocalNotification.Core.Models.AndroidOption.AndroidNotificationChannelRequest
                     {
                         Id = LocalNotificationReminderScheduler.ReminderChannelId,
                         Name = "Reminders",
                         Description = "Calendar events and reminders from ADA.",
+                    }).AddChannel(
+                    new Plugin.LocalNotification.Core.Models.AndroidOption.AndroidNotificationChannelRequest
+                    {
+                        Id = LocalNotificationReminderScheduler.AlarmChannelId,
+                        Name = "Timers and alarms",
+                        Description = "Timers and alarms set through ADA.",
+                        Importance = Plugin.LocalNotification.Core.Models.AndroidOption.AndroidImportance.High,
+                        EnableVibration = true,
                     })))
             .ConfigureFonts(fonts =>
             {

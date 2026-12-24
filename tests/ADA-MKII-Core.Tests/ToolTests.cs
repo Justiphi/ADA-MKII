@@ -152,7 +152,7 @@ public sealed class ToolTests
     }
 
     /// <summary>A calendar in memory, using the real recurrence rules.</summary>
-    private sealed class Diary : ICalendarStore
+    internal sealed class Diary : ICalendarStore
     {
         private const string Zone = "Pacific/Auckland";
         private static readonly TimeZoneInfo ZoneInfo = RecurrenceExpander.ResolveZone(Zone);

@@ -1,3 +1,4 @@
+using ADA_MKII_Core.Contracts;
 using ADA_MKII_Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,8 @@ public sealed class AdaDbContext(DbContextOptions<AdaDbContext> options) : DbCon
     public DbSet<CalendarEventEntity> CalendarEvents => Set<CalendarEventEntity>();
 
     public DbSet<CalendarExceptionEntity> CalendarExceptions => Set<CalendarExceptionEntity>();
+
+    public DbSet<AlarmEntity> Alarms => Set<AlarmEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -142,6 +145,21 @@ public sealed class AdaDbContext(DbContextOptions<AdaDbContext> options) : DbCon
 
             // One cancellation per occurrence; cancelling twice is not a thing.
             entity.HasIndex(e => new { e.EventId, e.OccurrenceStartUtc }).IsUnique();
+        });
+
+        modelBuilder.Entity<AlarmEntity>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Label).HasMaxLength(AlarmDto.MaxLabelLength);
+            entity.Property(e => e.Kind).HasConversion<int>();
+            entity.Property(e => e.Days).HasConversion<int>();
+            entity.Property(e => e.TimeZoneId).HasMaxLength(100);
+            entity.HasIndex(e => new { e.AccountId, e.DueUtc });
+
+            entity.HasOne(e => e.Account)
+                .WithMany()
+                .HasForeignKey(e => e.AccountId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DeviceTokenEntity>(entity =>

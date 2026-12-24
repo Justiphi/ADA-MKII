@@ -20,6 +20,7 @@
 @inject ADA_MKII_UI_Shared.Services.HandsFree HandsFree
 @inject ADA_MKII_UI_Shared.Services.PcApprovals PcRequests
 @inject ADA_MKII_UI_Shared.Services.ReminderSync Reminders
+@inject ADA_MKII_Core.Alerts.AlertWatch Alerts
 
 <PageTitle>ADA</PageTitle>
 
@@ -263,6 +264,12 @@
         "forget" => "Finding that memory…",
         "get_weather" => "Checking the weather…",
         "get_briefing" => "Putting your briefing together…",
+        "set_timer" => "Starting it…",
+        "set_alarm" => "Setting it…",
+        "list_timers" => "Checking your timers…",
+        "cancel_timer" => "Cancelling it…",
+        "snooze_timer" => "Snoozing it…",
+        AlertTools.DoNotDisturb => "Noted…",
         "pc_find_files" => "Looking on your PC…",
         _ when tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) => "Talking to your PC…",
         _ => $"Running {tool}…",
@@ -321,6 +328,7 @@
         Presence.Set(VoiceSessionState.Thinking);
         var usedPc = false;
         var calendarTouched = false;
+        var alertsTouched = false;
 
         try
         {
@@ -343,6 +351,7 @@
                         reply.ActiveTool = evt.Text;
                         Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
                         usedPc |= evt.Text?.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) == true;
+                        alertsTouched |= AlertTools.Changes(evt.Text);
                         calendarTouched |= ChangesCalendar(evt.Text);
                         break;
 
@@ -400,6 +409,12 @@
         {
             await PcRequests.RefreshAsync(CancellationToken.None);
         }
+
+        if (alertsTouched)
+        {
+            Alerts.Refresh();
+        }
+
         // Even after Stop or an error: the event may already have been saved. Not
         // awaited until the end, so it does not hold up the spoken reply.
         var reminders = calendarTouched ? Reminders.SyncAsync(CancellationToken.None) : Task.CompletedTask;

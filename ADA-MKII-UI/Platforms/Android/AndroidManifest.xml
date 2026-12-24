@@ -35,11 +35,18 @@
 
 	<!--
 		Reminders. POST_NOTIFICATIONS is prompted for at runtime on Android 13+;
-		declaring it alone is not enough. SCHEDULE_EXACT_ALARM is deliberately NOT
-		requested: it is restricted on Android 12+, needs a justification to ship,
-		and a calendar reminder does not need alarm-clock precision.
+		declaring it alone is not enough.
 	-->
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+	<!--
+		Timers and alarms, which are useless minutes late. USE_EXACT_ALARM is granted
+		on install but exists only from Android 13; Android 12 has the other, which
+		its user can take away. Google Play accepts USE_EXACT_ALARM only from apps
+		that are clocks or calendars at heart, should ADA ever be published there.
+	-->
+	<uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
 	<!--
 		Package visibility. Without this, SpeechRecognizer silently finds no
