@@ -18,6 +18,12 @@ public sealed class PcApprovals(IPcControl pc)
     /// <summary>What came of the last decision, until dismissed.</summary>
     public PcResult? LastResult { get; private set; }
 
+    /// <summary>
+    /// A picture of the PC's screen that the user approved, waiting for the chat
+    /// page. It has not been sent to the AI provider: they get to see it first.
+    /// </summary>
+    public Picture? Picture { get; private set; }
+
     /// <summary>True while an approved request is being carried out.</summary>
     public bool Busy { get; private set; }
 
@@ -50,7 +56,15 @@ public sealed class PcApprovals(IPcControl pc)
 
         try
         {
-            LastResult = await pc.DecideAsync(id, approve, cancellationToken);
+            var result = await pc.DecideAsync(id, approve, cancellationToken);
+
+            if (result.Picture is not null)
+            {
+                Picture = result.Picture;
+                result = PcResult.Success("Your screen is ready in Chat. Nothing is sent until you press Send.");
+            }
+
+            LastResult = result;
         }
         catch (AdaUnreachableException)
         {
@@ -68,6 +82,14 @@ public sealed class PcApprovals(IPcControl pc)
         await RefreshAsync(cancellationToken);
     }
 
+    /// <summary>Hands the waiting picture over, once.</summary>
+    public Picture? TakePicture()
+    {
+        var picture = Picture;
+        Picture = null;
+        return picture;
+    }
+
     public void DismissResult()
     {
         LastResult = null;
@@ -78,6 +100,7 @@ public sealed class PcApprovals(IPcControl pc)
     public void Clear()
     {
         Waiting = [];
+        Picture = null;
         DismissResult();
     }
 }

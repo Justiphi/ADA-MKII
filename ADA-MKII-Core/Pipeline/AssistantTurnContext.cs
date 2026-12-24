@@ -19,6 +19,9 @@ public sealed class AssistantTurnContext(TimeProvider clock)
     /// <summary>The user's zone. UTC until the turn sets otherwise.</summary>
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
 
+    /// <summary>The conversation this turn belongs to, once the pipeline has found or created it.</summary>
+    public Guid ConversationId { get; set; }
+
     /// <summary>
     /// What ADA said last in this conversation, or null at its start. Tools that
     /// delete things use it to check that a confirmation answers a question.

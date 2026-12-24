@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using ADA_MKII_Core.Contracts;
 using Microsoft.Win32;
@@ -43,6 +45,93 @@ public sealed class WindowsDesktop : IDesktop
             NativeMethods.KeybdEvent((byte)code, 0, 0, 0);
             NativeMethods.KeybdEvent((byte)code, 0, KeyUp, 0);
         }
+    }
+
+    public byte[] CaptureScreen(bool windowOnly)
+    {
+        // Behind a lock screen or a Windows password prompt there is nothing that
+        // may be pictured, and trying gives a black picture rather than an error.
+        var desktop = NativeMethods.OpenInputDesktop(0, false, NativeMethods.DesktopReadObjects);
+
+        if (desktop == 0)
+        {
+            throw new InvalidOperationException("the PC is locked, or is showing a Windows password prompt.");
+        }
+
+        NativeMethods.CloseDesktop(desktop);
+
+        var window = NativeMethods.GetForegroundWindow();
+        var area = windowOnly ? VisiblePartOf(window) : Rectangle.Empty;
+
+        if (area.IsEmpty)
+        {
+            area = (window == 0 ? Screen.PrimaryScreen! : Screen.FromHandle(window)).Bounds;
+        }
+
+        using var full = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
+
+        using (var graphics = Graphics.FromImage(full))
+        {
+            graphics.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        }
+
+        var scale = Math.Min(1.0, (double)Picture.MaxEdge / Math.Max(area.Width, area.Height));
+
+        if (scale == 1.0)
+        {
+            return Encode(full);
+        }
+
+        using var smaller = new Bitmap(
+            Math.Max(1, (int)(area.Width * scale)),
+            Math.Max(1, (int)(area.Height * scale)),
+            PixelFormat.Format24bppRgb);
+
+        using (var graphics = Graphics.FromImage(smaller))
+        {
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            graphics.DrawImage(full, 0, 0, smaller.Width, smaller.Height);
+        }
+
+        return Encode(smaller);
+    }
+
+    /// <summary>The window without its invisible border, clipped to the monitors. Empty if there is none.</summary>
+    private static Rectangle VisiblePartOf(nint window)
+    {
+        if (window == 0
+            || NativeMethods.DwmGetWindowAttribute(
+                window, NativeMethods.ExtendedFrameBounds, out var edges, Marshal.SizeOf<NativeMethods.Edges>()) != 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        var bounds = Rectangle.FromLTRB(edges.Left, edges.Top, edges.Right, edges.Bottom);
+        bounds.Intersect(SystemInformation.VirtualScreen);
+        return bounds is { Width: > 0, Height: > 0 } ? bounds : Rectangle.Empty;
+    }
+
+    /// <summary>Quality is kept high enough for small text, and drops only if the result would be refused.</summary>
+    private static byte[] Encode(Bitmap image)
+    {
+        var jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+
+        foreach (var quality in (long[])[88, 65, 40])
+        {
+            using var settings = new EncoderParameters(1);
+            settings.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+
+            using var stream = new MemoryStream();
+            image.Save(stream, jpeg, settings);
+
+            if (stream.Length <= Picture.MaxBytes)
+            {
+                return stream.ToArray();
+            }
+        }
+
+        throw new InvalidOperationException("the picture came out too large to send.");
     }
 
     public void Lock()
@@ -134,5 +223,32 @@ public sealed class WindowsDesktop : IDesktop
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool LockWorkStation();
+
+        public const uint DesktopReadObjects = 0x0001;
+
+        /// <summary>DWMWA_EXTENDED_FRAME_BOUNDS.</summary>
+        public const int ExtendedFrameBounds = 9;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern nint OpenInputDesktop(uint flags, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint access);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CloseDesktop(nint desktop);
+
+        [DllImport("user32.dll")]
+        public static extern nint GetForegroundWindow();
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmGetWindowAttribute(nint window, int attribute, out Edges value, int size);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Edges
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
     }
 }

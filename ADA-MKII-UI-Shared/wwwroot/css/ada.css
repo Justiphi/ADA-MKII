@@ -543,6 +543,59 @@ textarea {
     cursor: default;
 }
 
+/* A file input dressed as a button. The input itself is only visually hidden, so
+   the keyboard and screen readers still reach it. */
+.composer-file {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.composer-file input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.composer-file:focus-within {
+    outline: 2px solid var(--ada-accent);
+    outline-offset: -1px;
+}
+
+.composer-file.disabled {
+    opacity: 0.4;
+}
+
+.composer-picture {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--ada-muted);
+    font-size: 0.85rem;
+}
+
+.composer-picture img {
+    max-width: 9rem;
+    max-height: 6rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--ada-line);
+}
+
+.composer-picture span {
+    flex: 1;
+}
+
+.bubble-picture {
+    display: block;
+    max-width: 100%;
+    max-height: 18rem;
+    border-radius: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
 /* Listening has to be unmistakable - a live microphone the user has forgotten
    about is a privacy problem, not just a UI wart. */
 .composer-mic.listening {

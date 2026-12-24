@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ADA_MKII_Core.Contracts;
 
 namespace ADA_MKII_Core.Abstractions;
 
@@ -12,6 +13,11 @@ namespace ADA_MKII_Core.Abstractions;
 /// </summary>
 public sealed record ToolResult(bool Ok, string Content)
 {
+    /// <summary>Something for the model to look at, as well as read.</summary>
+    public Picture? Picture { get; init; }
+
+    public static ToolResult Seen(string content, Picture picture) => new(true, content) { Picture = picture };
+
     public static ToolResult Success(string content) => new(true, content);
 
     public static ToolResult Failure(string reason) => new(false, reason);

@@ -20,6 +20,12 @@ public static class PcActions
 
     public const string Lock = "lock";
 
+    /// <summary>
+    /// Argument: one of <see cref="PcScreenAreas"/>. The one action that sends
+    /// back a picture, and the one that is off until the PC's owner allows it.
+    /// </summary>
+    public const string LookAtScreen = "look_at_screen";
+
     /// <summary>Argument: a path as reported by <see cref="FindFiles"/>.</summary>
     public const string OpenFile = "open_file";
 
@@ -31,7 +37,7 @@ public static class PcActions
     public const string ShutDown = "shut_down";
 
     public static IReadOnlyList<string> All { get; } =
-        [OpenApp, Media, FindFiles, Lock, OpenFile, OpenWebsite, Sleep, Restart, ShutDown];
+        [OpenApp, Media, FindFiles, Lock, LookAtScreen, OpenFile, OpenWebsite, Sleep, Restart, ShutDown];
 
     /// <summary>
     /// Whether the user has to approve every single use. Enforced by the server
@@ -42,8 +48,23 @@ public static class PcActions
     /// target: text it read somewhere could talk it into opening a hostile file,
     /// or an address with private information packed into it. An unknown action
     /// counts as risky.
+    ///
+    /// Looking at the screen is not here: it changes nothing, its owner has to
+    /// switch it on, and the picture goes to the AI provider they already use.
     /// </summary>
-    public static bool AlwaysAsks(string action) => action is not (OpenApp or Media or FindFiles or Lock);
+    public static bool AlwaysAsks(string action) => action is not (OpenApp or Media or FindFiles or Lock or LookAtScreen);
+}
+
+/// <summary>Arguments for <see cref="PcActions.LookAtScreen"/>.</summary>
+public static class PcScreenAreas
+{
+    /// <summary>The window being used. Sharper, and shows less that was not asked about.</summary>
+    public const string Window = "window";
+
+    /// <summary>The whole of the monitor that window is on.</summary>
+    public const string Screen = "screen";
+
+    public static IReadOnlyList<string> All { get; } = [Window, Screen];
 }
 
 /// <summary>Arguments for <see cref="PcActions.Media"/>.</summary>
@@ -91,6 +112,9 @@ public sealed record PcCommand(Guid Id, string Action, string? Argument, bool Ap
 /// <summary>What came of a command, in words that can be shown or spoken.</summary>
 public sealed record PcResult(bool Ok, string Message)
 {
+    /// <summary>Set only by <see cref="PcActions.LookAtScreen"/>.</summary>
+    public Picture? Picture { get; init; }
+
     public static PcResult Success(string message) => new(true, message);
 
     public static PcResult Failure(string message) => new(false, message);

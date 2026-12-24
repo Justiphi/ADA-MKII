@@ -27,7 +27,7 @@ public abstract class PcTool(PcControlService pc) : IAssistantTool
     protected async Task<ToolResult> RequestAsync(string action, string? argument, CancellationToken cancellationToken)
     {
         var result = await Pc.RequestAsync(action, argument, cancellationToken);
-        return new ToolResult(result.Ok, result.Message);
+        return new ToolResult(result.Ok, result.Message) { Picture = result.Picture };
     }
 }
 
@@ -115,6 +115,38 @@ public sealed class PcFindFilesTool(PcControlService pc) : PcTool(pc)
         ToolArgs.String(arguments, "query") is { } query
             ? await RequestAsync(PcActions.FindFiles, query, cancellationToken)
             : ToolResult.Failure("Say what the file is called.");
+}
+
+public sealed class PcLookTool(PcControlService pc) : PcTool(pc)
+{
+    public override string Name => "pc_look_at_screen";
+
+    public override string Description =>
+        "See what is on the user's PC screen right now. Use it only when their latest message asks about "
+        + "something on their screen, such as an error message.";
+
+    public override string JsonSchema =>
+        """
+        {
+          "type": "object",
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": ["window", "screen"],
+              "description": "window is the one they are using, and is easier to read. screen is everything on that monitor. Default window."
+            }
+          }
+        }
+        """;
+
+    public override async Task<ToolResult> InvokeAsync(JsonElement arguments, CancellationToken cancellationToken)
+    {
+        var area = ToolArgs.String(arguments, "area") ?? PcScreenAreas.Window;
+
+        return PcScreenAreas.All.Contains(area)
+            ? await RequestAsync(PcActions.LookAtScreen, area, cancellationToken)
+            : ToolResult.Failure("The area must be window or screen.");
+    }
 }
 
 public sealed class PcOpenFileTool(PcControlService pc) : PcTool(pc)

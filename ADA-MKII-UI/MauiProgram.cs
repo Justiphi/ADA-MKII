@@ -63,6 +63,7 @@ public static class MauiProgram
 #if ANDROID
         // Rokid glasses, whose microphone takes over from the phone's while worn.
         builder.Services.AddSingleton<IGlasses, RokidGlasses>();
+        builder.Services.AddSingleton<IPhotoCamera, AndroidPhotoCamera>();
         builder.Services.AddSingleton<MauiMicrophone>();
         builder.Services.AddSingleton<IMicrophone>(provider => new RoutedMicrophone(
             provider.GetRequiredService<MauiMicrophone>(),

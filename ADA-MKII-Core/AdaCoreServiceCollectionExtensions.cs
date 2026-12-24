@@ -1,6 +1,7 @@
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Briefing;
 using ADA_MKII_Core.Pc;
+using ADA_MKII_Core.Pictures;
 using ADA_MKII_Core.Pipeline;
 using ADA_MKII_Core.Tools;
 using Microsoft.Extensions.Configuration;
@@ -51,6 +52,10 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddScoped<IAssistantTool, ForgetTool>();
         services.AddScoped<IAssistantTool, BriefingTool>();
 
+        // Pictures are held here for a few minutes and stored nowhere.
+        services.AddSingleton<RecentPictures>();
+        services.AddScoped<IAssistantTool, LookAgainTool>();
+
         services.AddScoped<IBriefingProvider, ComposedBriefingProvider>();
 
         // PC control. The hub is the live connections and is shared; the service
@@ -61,6 +66,7 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddScoped<IAssistantTool, PcOpenAppTool>();
         services.AddScoped<IAssistantTool, PcMediaTool>();
         services.AddScoped<IAssistantTool, PcFindFilesTool>();
+        services.AddScoped<IAssistantTool, PcLookTool>();
         services.AddScoped<IAssistantTool, PcOpenFileTool>();
         services.AddScoped<IAssistantTool, PcOpenWebsiteTool>();
         services.AddScoped<IAssistantTool, PcPowerTool>();
