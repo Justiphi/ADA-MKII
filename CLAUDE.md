@@ -144,7 +144,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IMicrophone` | `IAsyncEnumerable<short[]> CaptureAsync(ct)`, 16 kHz mono; `CancelsEcho` | `MauiMicrophone` (MAUI, per platform), `ArecordMicrophone` (Web, on a Pi) |
 | `IUtteranceSource` | `IAsyncEnumerable<Utterance> ListenAsync(CultureInfo, ct)`: whatever is said nearby, until cancelled | `MicrophoneUtteranceSource` and `RecogniserUtteranceSource` (Core) |
 | `IHandsFreeHost` | `Began()` / `Ended()`, `StartAutomatically`, `DefaultPhrase`; device-local | `AndroidHandsFreeHost` (MAUI), `PassiveHandsFreeHost` (Core) |
-| `IGlasses` | `ConnectAsync`, `ShowAsync(GlassesScreen)`, `CaptureAsync`; state, battery | `NullGlasses` (Core). The Rokid one is not built yet, see item 16 |
+| `IGlasses` | `ConnectAsync`, `ShowAsync(GlassesScreen)`, `CaptureAsync`; state, battery | `RokidGlasses` (MAUI, Android), `NullGlasses` (Core) |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
 
@@ -386,13 +386,16 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
 
 15. **Hands-free voice — COMPLETE, not yet tried on a phone.** See "Hands-free" above. ADA also gained `update_note`, `delete_note`, `update_event`, `cancel_event` and `forget`. **Deletions need two turns:** the tool refuses until ADA's previous reply asked a question, whatever the model claims, because requests are often misheard and there is no undo. Known gap: moving every occurrence of a repeating event brings back any single dates that had been skipped, since those are stored by their old start time.
 
-16. **Rokid glasses: shared parts built, not connected to any glasses yet.** The phone app is to drive the glasses through Rokid's own Hi Rokid app, using Rokid's CXR-L kit. Nothing is installed on the glasses, and no developer cable or business account is needed. CXR-M was ruled out because it reportedly needs a licence file issued only to business accounts.
+16. **Rokid glasses: built, never run on real glasses.** The phone app drives the glasses through Rokid's own Hi Rokid app, using Rokid's CXR-L kit. Nothing is installed on the glasses, and no developer cable or business account is needed. CXR-M was ruled out because it reportedly needs a licence file issued only to business accounts.
     - **It is the same hands-free conversation.** `RoutedMicrophone` listens through the glasses while they are `Ready` and through the phone otherwise, switching mid-stream. `GlassesDisplay` only watches `HandsFreeSession`. Spoken replies need nothing: glasses are a Bluetooth headset to the phone.
     - **The lens shows `HandsFreeSession.Caption`, not `Reply`.** The reply runs ahead of her voice; the caption keeps pace with it, a page at a time.
     - **Nearly blank when idle, but never closed.** Rokid's documentation allows the microphone only while the view is open.
     - **Interrupting her by voice is off on the glasses** until it is known whether the audio they send has had her voice removed.
     - **`RedrawsFully`** exists because partial updates are reported to be accepted but not shown on some global versions of Hi Rokid. The `/glasses` page checks for that, and tests lens and microphone separately.
-    - **Missing:** the Android `IGlasses` over CXR-L, and registering it and `RoutedMicrophone` in `MauiProgram`. Until then `NullGlasses` hides all of it.
+    - **The kit is not in the repo, because Rokid publishes no licence for it.** `DownloadRokidKit` in the MAUI csproj fetches two files from `maven.rokid.com` into `obj/` and checks them against pinned SHA-256 hashes, so an Android build needs that host the first time. Moving to a newer kit means changing the version and the hash together, after reading what changed.
+    - **`RokidLink.java` is the only code that touches the kit**, and is bound instead of the kit itself. `RokidGlasses` holds the state. `Ready` means exactly that the view is open.
+    - **ARM phones with Android 12 or later only**, since the kit has no x86 code. `IsSupported` hides everything elsewhere, emulators included.
+    - Setup and what still has to be tried on real glasses: `deploy/ROKID-GLASSES.md`.
 
 ## Risks and standing rules
 
