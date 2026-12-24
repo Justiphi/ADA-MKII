@@ -15,8 +15,25 @@ an order that shows which part is at fault if something does not work.
   cannot run Rokid's code.
 - The Hi Rokid app, updated, signed in, and showing the glasses as connected
 
-Building the phone app downloads Rokid's kit from `maven.rokid.com` the first time.
-The build stops if the files are not exactly the ones ADA was written against.
+## Get the version of the app that includes glasses
+
+The app that setup puts on your phone leaves glasses out. It can be downloaded by
+anyone, and Rokid gives nobody a licence to pass its kit on. The version with glasses
+is kept in a draft release that only the owner of this repository can see:
+
+1. On the phone, sign in to GitHub in the browser and open the
+   [releases page](https://github.com/Justiphi/ADA-MKII/releases).
+2. Under **ADA for Rokid glasses (private)**, download `ADA-with-glasses.apk` and open
+   it. It replaces the app you have, and keeps you signed in, once this project
+   [has a lasting key](PC-AND-PHONE.md#making-phone-updates-install-over-the-old-app).
+   Until then, uninstall ADA first.
+
+Take later updates from the same place, or the glasses page disappears again. Do not
+publish that draft.
+
+Building the app from source includes glasses by default. It downloads Rokid's kit from
+`maven.rokid.com` the first time, and stops if the files are not exactly the ones ADA
+was written against.
 
 ## 1. Connect
 

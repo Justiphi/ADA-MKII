@@ -29,8 +29,7 @@ $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
 $generator.GetBytes($random)
 $password = -join ($random | ForEach-Object { $_.ToString('x2') })
 
-$rsa = [Security.Cryptography.RSA]::Create()
-$rsa.KeySize = 4096
+$rsa = New-Object Security.Cryptography.RSACng 4096
 $request = New-Object Security.Cryptography.X509Certificates.CertificateRequest(
     'CN=ADA', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
 $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddYears(30))

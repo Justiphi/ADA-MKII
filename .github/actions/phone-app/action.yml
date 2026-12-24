@@ -50,15 +50,11 @@ runs:
           echo "SIGNING_PASSWORD=$password"
         } >> "$GITHUB_ENV"
 
-    # Trimming is off because nothing has been checked against it: what it breaks,
-    # it breaks at run time.
     - name: Build the app
       shell: bash
       run: |
         dotnet publish ADA-MKII-UI -f net10.0-android -c Release -o out \
-          "-p:RuntimeIdentifiers=\"${{ inputs.runtimes }}\"" \
-          -p:AndroidPackageFormat=apk \
-          -p:PublishTrimmed=false -p:RunAOTCompilation=false \
+          -p:PhoneRuntimes=${{ inputs.runtimes }} \
           -p:IncludeRokidKit=${{ inputs.glasses }} \
           -p:ApplicationVersion=${{ github.run_number }} \
           -p:ApplicationDisplayVersion=$VERSION \

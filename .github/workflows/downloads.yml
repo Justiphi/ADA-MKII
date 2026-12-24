@@ -105,6 +105,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           pattern: "{phone,windows}"
@@ -112,7 +114,7 @@ jobs:
 
       - name: Publish the release
         run: |
-          gh release create "v$VERSION" ADA-Setup.exe ADA.apk \
+          gh release create "v$VERSION" ADA-Setup.exe ADA.apk deploy/windows/New-PhoneAppKey.ps1 \
             --target "$GITHUB_SHA" --title "ADA $VERSION" --generate-notes \
             --notes "Run **ADA-Setup.exe** on your Windows PC. It installs ADA, or updates her, and then shows a code that puts the app on your phone. [Full guide](https://github.com/$GITHUB_REPOSITORY/blob/main/deploy/PC-AND-PHONE.md)"
 

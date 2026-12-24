@@ -217,4 +217,9 @@ Assert 'uninstalling stops the server' (-not (Get-Process 'ADA-MKII-*' -ErrorAct
 Assert 'uninstalling removes it from startup' (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PSObject.Properties['ADA server'])
 Assert 'uninstalling keeps what she knows' (Test-Path (Join-Path $data 'server.json'))
 
+# The guide's way of deleting that too, in the PowerShell that Windows comes with.
+$guide = Get-Content (Join-Path $PSScriptRoot '..\PC-AND-PHONE.md') | Where-Object { $_ -match '^\$db = |^Remove-Item ' }
+powershell.exe -NoProfile -Command ($guide -join '; ')
+Assert 'the guide deletes everything else' (($guide.Count -eq 2) -and -not (Test-Path $data) -and -not (Test-Path (Join-Path $env:USERPROFILE 'Ada.mdf')))
+
 Stop-Job $ollama

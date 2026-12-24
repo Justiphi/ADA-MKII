@@ -42,6 +42,19 @@
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
 
+	<!--
+		The app that people download. PhoneRuntimes is set by the GitHub build, and here
+		rather than as RuntimeIdentifiers because that would reach every referenced
+		project too. Trimming is off because nothing has been checked against it: what it
+		breaks, it breaks at run time. Compiling ahead of time needs trimming.
+	-->
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<RuntimeIdentifiers Condition="'$(PhoneRuntimes)' != ''">$(PhoneRuntimes)</RuntimeIdentifiers>
+		<AndroidPackageFormat>apk</AndroidPackageFormat>
+		<PublishTrimmed>false</PublishTrimmed>
+		<RunAOTCompilation>false</RunAOTCompilation>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<!-- App Icon -->
 		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#071019" />
