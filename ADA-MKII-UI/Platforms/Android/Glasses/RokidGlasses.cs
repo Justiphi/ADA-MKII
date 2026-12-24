@@ -123,21 +123,14 @@ public sealed partial class RokidGlasses : IGlasses
         {
             OpenView();
         }
-        else if (await AskAsync(cancellationToken) is { } approval)
+        else if (!await ApproveAsync(cancellationToken))
         {
-            _approval = approval;
-            Preferences.Default.Set(WantedKey, true);
-            Link();
+            return;
         }
         else
         {
-            lock (_gate)
-            {
-                _wanted = false;
-            }
-
-            Changed?.Invoke();
-            return;
+            Preferences.Default.Set(WantedKey, true);
+            Link();
         }
 
         _ = ComplainIfStuckAsync();
@@ -243,6 +236,31 @@ public sealed partial class RokidGlasses : IGlasses
             if (link is not null)
             {
                 await Task.Run(link.StopAudio, CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>Whether ADA may use the glasses. If not, or if the user left before answering, connecting is off again.</summary>
+    private async Task<bool> ApproveAsync(CancellationToken cancellationToken)
+    {
+        string? approval = null;
+
+        try
+        {
+            approval = await AskAsync(cancellationToken);
+            _approval = approval;
+            return approval is not null;
+        }
+        finally
+        {
+            if (approval is null)
+            {
+                lock (_gate)
+                {
+                    _wanted = false;
+                }
+
+                Changed?.Invoke();
             }
         }
     }
