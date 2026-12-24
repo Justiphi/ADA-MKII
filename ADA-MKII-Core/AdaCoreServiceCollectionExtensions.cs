@@ -56,6 +56,15 @@ public static class AdaCoreServiceCollectionExtensions
         services.AddSingleton<RecentPictures>();
         services.AddScoped<IAssistantTool, LookAgainTool>();
 
+        // Timers, alarms and speaking up. The server only keeps them: each device
+        // watches the clock for itself. See AlertWatch.
+        services.AddScoped<IAssistantTool, SetTimerTool>();
+        services.AddScoped<IAssistantTool, SetAlarmTool>();
+        services.AddScoped<IAssistantTool, ListTimersTool>();
+        services.AddScoped<IAssistantTool, CancelTimerTool>();
+        services.AddScoped<IAssistantTool, SnoozeTimerTool>();
+        services.AddScoped<IAssistantTool, DoNotDisturbTool>();
+
         services.AddScoped<IBriefingProvider, ComposedBriefingProvider>();
 
         // PC control. The hub is the live connections and is shared; the service

@@ -16,6 +16,9 @@ public sealed class NullReminderScheduler : IReminderScheduler
 
     public Task<bool> RequestPermissionAsync(CancellationToken cancellationToken) => Task.FromResult(false);
 
-    public Task<int> SyncAsync(IReadOnlyList<EventOccurrenceDto> occurrences, CancellationToken cancellationToken) =>
+    public Task<int> SyncAsync(
+        IReadOnlyList<EventOccurrenceDto> occurrences,
+        IReadOnlyList<AlarmDto> alarms,
+        CancellationToken cancellationToken) =>
         Task.FromResult(0);
 }

@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Alerts;
 using ADA_MKII_Core.Glasses;
 using ADA_MKII_Core.Pictures;
 using ADA_MKII_Core.Speech;
@@ -58,6 +59,18 @@ public static class AdaSharedUiServiceCollectionExtensions
 
         // A head that can open the camera itself registers its own.
         services.TryAddSingleton<IPhotoCamera, NullPhotoCamera>();
+
+        // Speaking up unasked. Resolved per use for the same reason as the pipeline.
+        services.AddScoped<IAnnouncer, Announcer>();
+        services.AddScoped(provider => new AlertWatch(
+            () => new AlertSources(
+                provider.GetRequiredService<IAlarmStore>(),
+                provider.GetRequiredService<ICalendarStore>(),
+                provider.GetRequiredService<IBriefingProvider>(),
+                provider.GetRequiredService<ISettingsStore>()),
+            provider.GetRequiredService<IAnnouncer>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<AlertWatch>>()));
 
         // Smart glasses. Heads that can reach a pair register their own IGlasses.
         services.TryAddSingleton<IGlasses, NullGlasses>();

@@ -72,6 +72,12 @@ public static class SettingKeys
     /// <summary>Name of the search service to use. Blank means the server's first.</summary>
     public const string WebProvider = "web.provider";
 
+    /// <summary>When ADA may speak up by herself, as JSON. See <c>AlertPreferences</c>.</summary>
+    public const string Alerts = "alerts";
+
+    /// <summary>The local date of the last morning briefing, so that it is read on one device only.</summary>
+    public const string LastBriefing = "alerts.lastBriefing";
+
     public const string UseElevenLabs = "voice.useElevenLabs";
     public const string VoiceId = "voice.voiceId";
 

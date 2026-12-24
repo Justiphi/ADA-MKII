@@ -246,6 +246,60 @@ public sealed class HandsFreeSessionTests : IAsyncDisposable
         await AskAsync("Hey Ada, hello.");
     }
 
+    [Fact]
+    public async Task Waits_for_her_own_reply_before_announcing_something_and_then_expects_no_answer()
+    {
+        await StartAsync();
+        _ears.Hear("Hey Ada, Tell me a story.");
+        await Until(() => _voice.Said.Count == 2);
+
+        var announcing = _session.AnnounceAsync("Your pasta timer is done.", CancellationToken.None);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        _voice.Said.Count.ShouldBe(2);
+
+        _ears.Hear("Stop.");
+        (await announcing).ShouldBeTrue();
+        _voice.Said.Last().ShouldBe("Your pasta timer is done.");
+        _session.State.ShouldBe(VoiceSessionState.Idle);
+    }
+
+    [Fact]
+    public async Task An_alert_can_be_answered_without_the_wake_phrase_while_she_is_saying_it()
+    {
+        await StartAsync();
+        var heard = new List<(string, bool)>();
+        _session.Alerts = (words, addressed) =>
+        {
+            heard.Add((words, addressed));
+            return words == "snooze" ? () => Task.FromResult<string?>("Snoozed for 10 minutes.") : null;
+        };
+
+        var announcing = _session.AnnounceAsync("This goes on forever.", CancellationToken.None);
+        await Until(() => _voice.Said.Count == 1);
+        _ears.Hear("Snooze!");
+        await announcing;
+        await Until(() => _voice.Said.Count == 2 && _session.State == VoiceSessionState.Idle);
+
+        heard.ShouldBe([("snooze", false)]);
+        _voice.Said.Last().ShouldBe("Snoozed for 10 minutes.");
+        _assistant.Asked.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_announcement_can_be_silenced_and_is_refused_when_she_is_off()
+    {
+        (await _session.AnnounceAsync("Hello.", CancellationToken.None)).ShouldBeFalse();
+
+        await StartAsync();
+        using var silence = new CancellationTokenSource();
+        var announcing = _session.AnnounceAsync("This goes on forever.", silence.Token);
+        await Until(() => _voice.Said.Count == 1);
+        await silence.CancelAsync();
+        (await announcing).ShouldBeTrue();
+
+        await AskAsync("Hey Ada, hello.");
+    }
+
     private HandsFreeSession Create(IUtteranceSource ears) => new(
         ears, _voice, () => _assistant, new PassiveHandsFreeHost(), _clock, NullLogger<HandsFreeSession>.Instance);
 

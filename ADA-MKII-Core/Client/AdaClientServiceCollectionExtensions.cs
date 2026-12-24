@@ -43,6 +43,9 @@ public static class AdaClientServiceCollectionExtensions
         services.AddHttpClient<ICalendarStore, HttpCalendarStore>(ConfigureClient)
             .AddStandardResilienceHandler(ConfigureResilience);
 
+        services.AddHttpClient<IAlarmStore, HttpAlarmStore>(ConfigureClient)
+            .AddStandardResilienceHandler(ConfigureResilience);
+
         services.AddHttpClient<IWeatherProvider, HttpWeatherProvider>(ConfigureClient)
             .AddStandardResilienceHandler(ConfigureResilience);
 

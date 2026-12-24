@@ -64,6 +64,15 @@ public static class ApiRoutes
         public static string CancelOccurrence(Guid id) => $"{Base}/{id}/cancel";
     }
 
+    public static class Alarms
+    {
+        public const string Base = "/api/alarms";
+
+        public static string ById(Guid id) => $"{Base}/{id}";
+
+        public static string Dismiss(Guid id) => $"{Base}/{id}/dismiss";
+    }
+
     public static class Weather
     {
         public const string Base = "/api/weather";

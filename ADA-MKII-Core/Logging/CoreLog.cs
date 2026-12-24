@@ -61,4 +61,10 @@ internal static partial class CoreLog
         Level = LogLevel.Warning,
         Message = "The glasses could not be drawn on.")]
     public static partial void GlassesNotDrawn(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        EventId = 2030,
+        Level = LogLevel.Warning,
+        Message = "Watching for timers and events hit a problem; carrying on.")]
+    public static partial void AlertWatchFailed(ILogger logger, Exception exception);
 }

@@ -99,6 +99,7 @@ app.MapChatEndpoints();
 app.MapNoteEndpoints();
 app.MapMemoryEndpoints();
 app.MapCalendarEndpoints();
+app.MapAlarmEndpoints();
 app.MapWeatherEndpoints();
 app.MapBriefingEndpoints();
 app.MapPcEndpoints();

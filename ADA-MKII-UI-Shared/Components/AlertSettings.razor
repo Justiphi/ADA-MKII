@@ -1,0 +1,120 @@
+@using System.Globalization
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Alerts
+@using ADA_MKII_Core.Client
+@inject ISettingsStore SettingsStore
+@inject AlertWatch Watch
+
+<section class="settings-group">
+    <h2>Speaking up</h2>
+
+    <label class="settings-row">
+        <input type="checkbox" checked="@(_preferences?.Enabled == true)" disabled="@Locked"
+               @onchange="@(args => SaveAsync(p => p with { Enabled = args.Value is true, MutedUntilUtc = null }))" />
+        <span>
+            <span class="settings-label">Let ADA speak first</span>
+            <span class="settings-hint">
+                She tells you when a calendar event is coming up, as far ahead as its reminder is set. Timers
+                and alarms you set always sound, unless voice is off altogether. ADA has to be open; when she is
+                not, your phone shows a notification instead.
+            </span>
+        </span>
+    </label>
+
+    <label class="settings-row">
+        <input type="checkbox" checked="@(_preferences?.Briefing == true)" disabled="@(Locked || !_preferences!.Enabled)"
+               @onchange="@(args => SaveAsync(p => p with { Briefing = args.Value is true }))" />
+        <span>
+            <span class="settings-label">Read me a morning briefing</span>
+            <span class="settings-hint">Once a day, at this time or when ADA is next open within three hours of it.</span>
+            <span class="settings-times">
+                <input type="time" class="login-input settings-time" aria-label="Briefing time" value="@Text(_preferences?.BriefingAt)"
+                       disabled="@(Locked || !_preferences!.Enabled || !_preferences.Briefing)"
+                       @onchange="@(args => SaveTimeAsync(args, (p, t) => p with { BriefingAt = t }))" />
+            </span>
+        </span>
+    </label>
+
+    <label class="settings-row">
+        <input type="checkbox" checked="@(_preferences?.QuietHours == true)" disabled="@(Locked || !_preferences!.Enabled)"
+               @onchange="@(args => SaveAsync(p => p with { QuietHours = args.Value is true }))" />
+        <span>
+            <span class="settings-label">Quiet hours</span>
+            <span class="settings-hint">Between these times she shows events without saying them. Alarms still sound.</span>
+            <span class="settings-times">
+                <input type="time" class="login-input settings-time" aria-label="Quiet from" value="@Text(_preferences?.QuietFrom)"
+                       disabled="@QuietLocked" @onchange="@(args => SaveTimeAsync(args, (p, t) => p with { QuietFrom = t }))" />
+                to
+                <input type="time" class="login-input settings-time" aria-label="Quiet until" value="@Text(_preferences?.QuietTo)"
+                       disabled="@QuietLocked" @onchange="@(args => SaveTimeAsync(args, (p, t) => p with { QuietTo = t }))" />
+            </span>
+        </span>
+    </label>
+
+    @if (_preferences is { Enabled: true, MutedUntilUtc: { } until } && until > DateTimeOffset.UtcNow)
+    {
+        <div class="settings-status">
+            <p>You asked her to stay quiet until @TimeZoneInfo.ConvertTime(until, Watch.Zone).ToString("dddd HH:mm", null).</p>
+            <button type="button" class="settings-back" disabled="@Locked"
+                    @onclick="@(() => SaveAsync(p => p with { MutedUntilUtc = null }))">Let her speak now</button>
+        </div>
+    }
+
+    @if (_error is not null)
+    {
+        <p class="settings-warning" role="alert">@_error</p>
+    }
+</section>
+
+@code {
+    private AlertPreferences? _preferences;
+    private bool _saving;
+    private string? _error;
+
+    private bool Locked => _saving || _preferences is null;
+
+    private bool QuietLocked => Locked || !_preferences!.Enabled || !_preferences.QuietHours;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _preferences = await AlertPreferences.LoadAsync(SettingsStore, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            _error = "These settings could not be loaded.";
+        }
+    }
+
+    private static string? Text(TimeOnly? time) => time?.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>A time box being cleared is not a time, so what was there stands.</summary>
+    private Task SaveTimeAsync(ChangeEventArgs args, Func<AlertPreferences, TimeOnly, AlertPreferences> change) =>
+        TimeOnly.TryParse(args.Value as string, CultureInfo.InvariantCulture, out var time)
+            ? SaveAsync(p => change(p, time))
+            : Task.CompletedTask;
+
+    private async Task SaveAsync(Func<AlertPreferences, AlertPreferences> change)
+    {
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            // Read afresh, because ADA may have been told to be quiet since this page opened.
+            var changed = change(await AlertPreferences.LoadAsync(SettingsStore, CancellationToken.None));
+            await changed.SaveAsync(SettingsStore, CancellationToken.None);
+            _preferences = changed;
+            Watch.Refresh();
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            _error = "The change was not saved.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}
