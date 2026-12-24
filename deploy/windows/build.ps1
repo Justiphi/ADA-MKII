@@ -27,7 +27,7 @@ if (Test-Path $dist) {
 }
 
 function Publish-Program([string] $Project, [string] $Folder, [string[]] $Options) {
-    dotnet publish (Join-Path $root $Project) -c Release -r win-x64 --self-contained `
+    dotnet publish (Join-Path $root $Project) -c Release `
         -o (Join-Path $dist $Folder) "-p:Version=$Version" @Options
 
     if ($LASTEXITCODE -ne 0) {
@@ -35,10 +35,12 @@ function Publish-Program([string] $Project, [string] $Folder, [string[]] $Option
     }
 }
 
-Publish-Program 'ADA-MKII-Server' 'Server' @('-p:HideConsole=true')
-Publish-Program 'ADA-MKII-DataManager' 'DataManager' @()
-Publish-Program 'ADA-MKII-Companion' 'Companion' @()
-Publish-Program 'ADA-MKII-UI' 'App' @('-f', 'net10.0-windows10.0.19041.0', '-p:WindowsAppSDKSelfContained=true')
+Publish-Program 'ADA-MKII-UI' 'App' @('-f', 'net10.0-windows10.0.19041.0', '-p:RuntimeIdentifierOverride=win-x64')
+
+$selfContained = '-r', 'win-x64', '--self-contained'
+Publish-Program 'ADA-MKII-Server' 'Server' ($selfContained + '-p:HideConsole=true')
+Publish-Program 'ADA-MKII-DataManager' 'DataManager' $selfContained
+Publish-Program 'ADA-MKII-Companion' 'Companion' $selfContained
 
 New-Item (Join-Path $dist 'Phone') -ItemType Directory | Out-Null
 Copy-Item $PhoneApp (Join-Path $dist 'Phone\ADA.apk')
