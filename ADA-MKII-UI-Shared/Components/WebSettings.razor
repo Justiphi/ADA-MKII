@@ -1,0 +1,110 @@
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Client
+@using ADA_MKII_Core.Contracts
+@inject IWebSearchCatalog Searches
+@inject ISettingsStore SettingsStore
+
+<section class="settings-group">
+    <h2>Web</h2>
+
+    <label class="settings-row">
+        <input type="checkbox" checked="@_enabled" @onchange="OnEnabledChangedAsync" disabled="@(!_ready || _saving)" />
+        <span>
+            <span class="settings-label">Let ADA look things up</span>
+            <span class="settings-hint">
+                News, scores, prices, or a page you name. What she searches for goes to the search service below.
+            </span>
+        </span>
+    </label>
+
+    @if (_providers.Count > 0)
+    {
+        <label class="settings-row">
+            <span>
+                <span class="settings-label">Search service</span>
+                <select class="login-input settings-input" value="@_provider" @onchange="OnProviderChangedAsync"
+                        disabled="@(!_enabled || _saving)">
+                    <option value="">Server default (@_providers[0])</option>
+                    @foreach (var name in _providers)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                    @if (_provider.Length > 0 && !_providers.Contains(_provider, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <option value="@_provider">@_provider (no longer set up)</option>
+                    }
+                </select>
+            </span>
+        </label>
+    }
+
+    <div class="settings-status">
+        @if (_ready && _providers.Count == 0)
+        {
+            <p>
+                No search service is set up on the ADA server, so she can only read pages you give her the address
+                of. <code>deploy/WEB-ANSWERS.md</code> explains how to add one.
+            </p>
+        }
+
+        <p>
+            After reading the web, ADA cannot use her other tools until your next message, so that a page cannot
+            give her orders. To save what she found, just say so when she has answered.
+        </p>
+
+        @if (_error is not null)
+        {
+            <p class="settings-warning" role="alert">@_error</p>
+        }
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<string> _providers = [];
+    private string _provider = string.Empty;
+    private bool _enabled;
+    private bool _ready;
+    private bool _saving;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => TryAsync("Web settings could not be loaded.");
+
+    private Task OnEnabledChangedAsync(ChangeEventArgs args) => TryAsync(
+        "The change was not saved.",
+        () => SettingsStore.SetAsync(SettingKeys.WebEnabled, args.Value is true, CancellationToken.None));
+
+    private Task OnProviderChangedAsync(ChangeEventArgs args) => TryAsync(
+        "The change was not saved.",
+        () => SettingsStore.SetAsync(SettingKeys.WebProvider, args.Value as string ?? string.Empty, CancellationToken.None));
+
+    /// <summary>Always finishes by re-reading what the server holds, so the page never shows an unsaved choice.</summary>
+    private async Task TryAsync(string failure, Func<Task>? change = null)
+    {
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            if (change is not null)
+            {
+                await change();
+            }
+
+            _providers = await Searches.ListAsync(CancellationToken.None);
+            _provider = await SettingsStore.GetAsync<string>(SettingKeys.WebProvider, CancellationToken.None) ?? string.Empty;
+
+            var enabled = await SettingsStore.GetAsync<string>(SettingKeys.WebEnabled, CancellationToken.None);
+            _enabled = !bool.TryParse(enabled, out var parsed) || parsed;
+            _ready = true;
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            _error = failure;
+            _ready = false;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

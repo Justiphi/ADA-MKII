@@ -9,6 +9,7 @@
 @inject AssistantPresence Presence
 @inject ReminderSync Reminders
 @inject PcApprovals PcRequests
+@inject NavigationManager Navigation
 @inject IGlasses Glasses
 @inject ADA_MKII_Core.Glasses.GlassesDisplay Lens
 
@@ -39,6 +40,7 @@
         @if (Session.IsOn && Session.Reply is { } reply)
         {
             <p class="handsfree-said"><span>ADA</span> @reply</p>
+            <WebSources Sources="Session.Sources" />
         }
 
         @if (Session.Error is { } error)
@@ -116,7 +118,8 @@
 
     /// <summary>
     /// An event made by voice needs its reminder just as much as one typed in, and
-    /// a PC request made by voice needs its prompt on screen.
+    /// a PC request made by voice needs its prompt on screen, and a 3D model made by
+    /// voice needs to be seen.
     /// </summary>
     private void OnToolUsed(string tool)
     {
@@ -127,6 +130,19 @@
         else if (tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal))
         {
             _ = InvokeAsync(() => PcRequests.RefreshAsync(CancellationToken.None));
+        }
+        else if (tool.EndsWith(DesignTool.NameSuffix, StringComparison.Ordinal))
+        {
+            // Asked for aloud, so there may be no hand free to open the page.
+            _ = InvokeAsync(OpenWorkshop);
+        }
+    }
+
+    private void OpenWorkshop()
+    {
+        if (!Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("workshop", StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo("workshop");
         }
     }
 

@@ -129,7 +129,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | Interface | Shape | Implementations |
 |---|---|---|
 | `ILlmProvider` | `IAsyncEnumerable<LlmDelta> StreamAsync(LlmRequest, CancellationToken)` | `OpenAiLlmProvider` and `EchoLlmProvider`, chosen per turn by `RoutingLlmProvider` (API) |
-| `IAssistantTool` | `Name`, `Description`, `JsonSchema`, `Task<ToolResult> InvokeAsync(JsonElement, CancellationToken)` | `CreateNoteTool`, `SearchNotesTool`, `CreateEventTool`, `ListEventsTool`, `RememberTool`, `RecallTool` (**Core**, see below); `WeatherTool` will be API |
+| `IAssistantTool` | `Name`, `Description`, `JsonSchema`, `Task<ToolResult> InvokeAsync(JsonElement, CancellationToken)` | `CreateNoteTool`, `SearchNotesTool`, `CreateEventTool`, `ListEventsTool`, `RememberTool`, `RecallTool`, `SetTimerTool` and others (**Core**, see below); `WeatherTool`, `WebSearchTool`, `ReadWebPageTool` (API) |
 | `IToolRegistry` | Discovery + dispatch of `IAssistantTool` | Core |
 | `IIntentDispatcher` | `Task<CommandResult?> TryHandleAsync(...)` — deterministic commands before the LLM | Core |
 | `IAssistantPipeline` | `IAsyncEnumerable<ChatStreamEvent> RunAsync(ChatRequest, CancellationToken)` — the one entry point | `AssistantPipeline` (Core, server-side) **and** `HttpAssistantPipeline` (Core, client-side over SSE) |
@@ -140,15 +140,25 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `ITextToSpeechService` | `SpeakAsync(text, options, ct)`, `StopAsync()` | `MauiTextToSpeechService`, `WebSpeechSynthesisService`, `ElevenLabsTtsService` (API) |
 | `INoteStore` | `Create` / `Get` / `List` / `Search` / `Update` / `Delete` | `SqlNoteStore` (Data), `HttpNoteStore` (Core) |
 | `ICalendarStore` | Series CRUD plus `ListOccurrencesAsync(from, to, ct)` and `CancelOccurrenceAsync` | `SqlCalendarStore` (Data), `HttpCalendarStore` (Core) |
+| `IAlarmStore` | `Create` / `List` / `DismissAsync(id, dueUtc)` / `Delete` for timers, alarms and spoken reminders | `SqlAlarmStore` (Data), `HttpAlarmStore` (Core) |
+| `IAnnouncer` | `SayAsync(text, ct)`: speak without having been spoken to | `Announcer` (UI-Shared) |
 | `IMemoryStore` | `Create` / `ListRecent` / `Search` / `Delete` | `SqlMemoryStore` (Data), `HttpMemoryStore` (Core) |
 | `IWeatherProvider` | `GetForecastAsync(location, ct)`; null location means the account's setting | `OpenMeteoWeatherProvider` (API), `HttpWeatherProvider` (Core) |
 | `ILlmProviderCatalog` | `ListAsync(ct)`: names and suggested models only, never an address or key | `ConfiguredLlmProviderCatalog` (API), `HttpLlmProviderCatalog` (Core) |
+| `IWebSearchProvider` | `SearchAsync(WebSearchQuery, ct)`; `IsAvailable` | `TavilySearchProvider`, `BraveSearchProvider`, `OllamaSearchProvider`, `SearxngSearchProvider` (API) |
+| `IWebSearchCatalog` | `ListAsync(ct)`: names only, the default first | `ConfiguredWebSearchCatalog` (API), `HttpWebSearchCatalog` (Core) |
+| `IWebPageReader` | `ReadAsync(Uri, ct)`: a public page as plain text | `HttpWebPageReader` (API) |
 | `IBriefingProvider` | `GetAsync(timeZoneId, ct)` — the user's day in a few spoken sentences | `ComposedBriefingProvider` (Core, server-side), `HttpBriefingProvider` (Core) |
 | `IMicrophone` | `IAsyncEnumerable<short[]> CaptureAsync(ct)`, 16 kHz mono; `CancelsEcho` | `MauiMicrophone` (MAUI, per platform), `ArecordMicrophone` (Web, on a Pi) |
 | `IUtteranceSource` | `IAsyncEnumerable<Utterance> ListenAsync(CultureInfo, ct)`: whatever is said nearby, until cancelled | `MicrophoneUtteranceSource` and `RecogniserUtteranceSource` (Core) |
 | `IHandsFreeHost` | `Began()` / `Ended()`, `StartAutomatically`, `DefaultPhrase`; device-local | `AndroidHandsFreeHost` (MAUI), `PassiveHandsFreeHost` (Core) |
 | `IGlasses` | `ConnectAsync`, `ShowAsync(GlassesScreen)`, `CaptureAsync`; state, battery | `RokidGlasses` (MAUI, Android), `NullGlasses` (Core) |
+| `IPhotoCamera` | `TakeAsync(ct)`: null when the user backs out | `AndroidPhotoCamera` (MAUI, Android), `NullPhotoCamera` (Core) |
 | `IPcControl` | Status, waiting approvals, `DecideAsync(id, approve, ct)`. **No way to issue a command** | `PcControlService` (Core, server-side), `HttpPcControl` (Core) |
+| `IDesignStore` | A user's 3D designs: list, open, create, `ChangeAsync(id, change)`, undo, delete | `SqlDesignStore` (Data), `HttpDesignStore` (Core) |
+| `IDesignFeed` | The live stream of changes, and which design and part this screen is showing | `HttpDesignFeed` (Core); the server's end is `DesignHub` |
+| `ITurnGrounding` | Something about the user's surroundings to tell the model this turn | `DesignWorkshop` (Core) |
+| `IFileShare` | Hands a finished file to the platform | `AndroidFileShare` (MAUI), `NullFileShare` (Core), where the browser downloads it |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
 
@@ -164,6 +174,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 |---|---|
 | Dev | `dotnet user-secrets` on `ADA-MKII-Server` |
 | Prod | Environment variables from a `0600` systemd `EnvironmentFile` (e.g. `Ada__OpenAI__ApiKey`) |
+| Installed on a Windows PC | `%LOCALAPPDATA%\ADA\server.json`, written by ADA Setup and named to the server by `Ada:SettingsFile` |
 | Non-secret defaults | `appsettings.json` / `appsettings.Production.json`, committed |
 
 **Keep the `Setting` table**, repurposed for non-secret user preferences: model name, system prompt/persona, voice id, `Voice:UseElevenLabs`, temperature, monthly spend cap. That is what a database is genuinely good for here, and clients can edit it through the API.
@@ -180,6 +191,8 @@ Bind config with the options pattern and `.ValidateDataAnnotations().ValidateOnS
 
 **Several providers can be configured at once, and the user picks one by name.** They live under `Ada:Llm:Providers:<name>` (`BaseUrl`, `ApiKey`, `Enabled`, `DefaultModel`, `Models`, `SendTemperature`); addresses ship in `appsettings.json` and keys come from user-secrets or the environment. A provider is offered once it has a key, or when `Enabled` is true for a keyless local one. The choice is stored as `llm.provider`, which wins over `llm.baseUrl`. The rule above still holds: a key and its address come from the same entry, and a user can influence neither. A chosen provider that has since been removed **fails the turn** rather than falling back, because falling back would send the conversation to a company the user did not choose.
 
+`Ada:Assistant:Provider` names the provider for accounts that have chosen neither a provider nor an address. ADA Setup writes it, so that a new account works without a visit to Settings.
+
 ### Finding the server
 
 `IServerAddressProvider` answers "where is ADA-MKII-Server". It cannot be a normal setting: you need the address before you can ask the server anything, so it is device-local by necessity.
@@ -190,6 +203,8 @@ Bind config with the options pattern and `.ValidateDataAnnotations().ValidateOnS
 | MAUI | `Preferences`, with a field on the login screen | **Yes** — the app ships not knowing which server it will talk to |
 
 The MAUI default is `10.0.2.2:5100` on Android (the emulator's alias for the host loopback) and `localhost:5100` on Windows. Those are starting points only: a physical phone must be pointed at a LAN address, a tunnel, or a domain, which is exactly why the field exists. The address is read each time a typed client is constructed, so a change takes effect without restarting the app.
+
+Nobody should have to type that address. `ADA-MKII-Server` serves `/phone`, which offers the app and an `ada://connect?address=…` link; ADA Setup shows the page as a QR code. `ServerInvitation` takes the link and **only fills in the sign-in box**, https addresses only, because any web page can open such a link.
 
 A hostname is not a secret, so it lives in `Preferences`, not `SecureStorage`. The bearer token is, and it does not.
 
@@ -278,6 +293,17 @@ IMicrophone → UtteranceSegmenter → ISpeechRecognitionEngine → HandsFreeSes
 - **`ITextToSpeechService.SpeakAsync` must not complete before playback does.** The microphone reopens on that signal.
 - **`ChatRequest.IsSpoken`** tells the model that it is being heard and not read, and that the words came from speech recognition.
 
+### Speaking up
+
+`AlertWatch` (Core) lets ADA speak first: timers and alarms, events whose reminder is due, and an optional morning briefing. It runs in each open app, because the device is what has a voice; the server only remembers what was set.
+
+- **Timers and alarms always sound.** Quiet hours, "let ADA speak first" and `do_not_disturb` cover only what nobody asked for. Turning voice off silences everything.
+- **Every open device sounds, and an answer on any silences all.** `DismissAsync` names the ring by its due time, so two devices answering the same one cannot also skip tomorrow's. Polling is once a minute, and every five seconds while something sounds, so a timer of under a minute set on one device can be late on another.
+- **"Stop" and "snooze" need no wake phrase while something sounds**, and never reach the model. Anything a room might say by accident ("thanks", "okay") counts only when it was addressed to her.
+- **She does not listen for a follow-up after an announcement.** The user did not start it and may be talking to somebody else.
+- **With the app closed, the phone's own notification stands in**, through `ReminderSync`. While it is open, both happen.
+- **A tool that changes a timer must be named `*_timer` or `*_alarm`** (`AlertTools.Changes`), and whatever runs a turn must call `AlertWatch.Refresh` for it, or the device hears of it up to a minute late.
+
 `UI-Shared` sees only the two interfaces plus a `VoiceSessionState` enum (`Idle | Listening | Thinking | Speaking`). The head supplies the implementation.
 
 | Head | STT | TTS |
@@ -348,7 +374,7 @@ The companion dials out and holds an SSE stream open (`POST /api/pc/connect`), s
 
 1. **A closed list of actions** (`PcActions`). There is no "run a command" action and there must not be one: the model reads untrusted text, so anything it can call, a hostile web page or note can try to call.
 2. **The PC has the last word.** Allowed apps, folders and permissions live in a file on that PC and are edited only there. The server sees app names and permissions, never paths to programs, and cannot change any of it. `CommandRunner` re-checks everything the server already checked.
-3. **Risky actions ask every time** (`PcActions.AlwaysAsks`): opening a file or a website, sleep, restart, shut down. Neither side's settings can lower that to "allow". An unrecognised action counts as risky. Websites are on the list because an address chosen by the model can carry private text to whoever owns it.
+3. **Risky actions ask every time** (`PcActions.AlwaysAsks`): opening a file or a website, sleep, restart, shut down. Neither side's settings can lower that to "allow". Looking at the screen is not one of them, but it is the one action that is **off** until the PC's owner turns it on. An unrecognised action counts as risky. Websites are on the list because an address chosen by the model can carry private text to whoever owns it.
 4. **Only a person can approve.** A risky tool call queues a request and returns at once, telling the model it has not happened. Approval is a separate authenticated request from the app. No tool can reach `IPcControl.DecideAsync`; do not add one, and do not let a spoken "yes" reach it by way of the model.
 5. **The prompt is written by the server** from the exact action and argument that will be sent, so the model cannot describe one thing and do another.
 6. **Claim before acting.** The companion asks whether a command is still wanted immediately before running it, and unclaimed commands are withdrawn after 8 seconds. Otherwise a shutdown sent to a sleeping PC would wait in a network buffer and hit whoever woke it. The claim is also what makes a revoked token take effect on an open stream.
@@ -358,6 +384,52 @@ Whatever runs a turn calls `PcApprovals.RefreshAsync` when it ends if any `pc_*`
 Shutdown and restart use `shutdown.exe /t 0` without `/f`. Any longer delay makes Windows imply `/f`, which discards unsaved work.
 
 Setup is in `deploy/PC-COMPANION.md`.
+
+## Web answers
+
+`web_search` and `read_web_page` let ADA answer from the web. Search services are configured under `Ada:Search:Providers:<name>` and chosen per account (`web.provider`); like AI providers, one that has been removed is refused, never replaced. `web.enabled` turns both tools off. Setup is in `deploy/WEB-ANSWERS.md`.
+
+**Web text is written by strangers, and some of it is written to hijack assistants. The rules, which any change here must keep:**
+
+1. **Once outside text is read, every other tool is gone for the rest of the turn.** A tool returning such text sets `ToolResult.IsFromOutside`, and `AssistantPipeline` then offers only `read_web_page`. Searching goes too, because a query could carry the user's memories off the server. A picture has its own, wider list, `PictureRules`, and a turn with both keeps only what both allow. **Any new tool that returns text from outside must set that flag.** Telling the model to ignore instructions is a courtesy, not the protection.
+2. **The pipeline runs only tools it offered in that step.** A model can name others.
+3. **The model cannot compose an address.** `KnownAddresses` holds those in the user's own messages and those a search returned this turn; anything else is refused, and the stored form is what gets opened. ADA's earlier replies do not count, nor do links inside a page.
+4. **`PublicInternet` checks the address at the moment of connecting**, on every redirect. It refuses home, loopback, link-local and Tailscale ranges, and all IPv6, because a device at home has an IPv6 address that looks public. Never fetch a page with any other handler. SearXNG's address is exempt because only the operator sets it.
+5. **Queries and addresses are not logged.** Both clients use `RemoveAllLoggers()`.
+6. **Replies are shown as plain text.** Rendering markdown would let a hijacked reply load an image whose address carries private data.
+
+What is left: a page can still make ADA say something false, which is why sources are on screen. The next message starts with every tool again, and ADA's own earlier reply is in front of the model then, but the web text is not.
+
+## Pictures
+
+A chat message can carry one `Picture`: a photo, or the PC's screen by way of `pc_look_at_screen`.
+
+- **Always a JPEG, 1600 pixels at most on its longest side, shrunk by whichever device took it.** The web page and the Android camera also drop the photo's metadata, which includes where it was taken. The server checks size and format, and nothing else can enter: `PcControlService` strips a picture from any other PC action.
+- **Never stored.** The conversation records only that there was one. `RecentPictures` keeps the last picture per account in memory for ten minutes, and the `look_again` tool fetches it. Do not send it with every later message instead: each time is billed.
+- **A picture is a stranger's text.** Once a turn contains one, only the tools in `PictureRules` are offered and any other call is refused, whatever the model asks for. It is a list of what is allowed, so a new tool is withheld until it is added. `remember` must stay off it: a planted memory would be repeated to the model on every later turn. `ToolResult.IsFromOutside` is the flag; any tool that returns outside text sets it.
+- **"Ask" for the screen means the user sees the picture first.** Approving puts it in the chat box through `PcApprovals.TakePicture`, and nothing goes to the provider until they press Send.
+- **There is no reliable way to ask a service whether a model can see.** `OpenAiLlmProvider` recognises the refusal afterwards and throws `PictureRefusedException`, whose message is shown to the user. A backend that silently drops the picture cannot be detected, so the prompt tells the model to say when it sees none.
+- On Android the web view's file chooser offers existing files only, which is why taking a photo needs `IPhotoCamera`.
+- Photos from the glasses are not connected yet.
+
+## Workshop
+
+ADA builds 3D models as the user talks, on the `/workshop` page, and the same model can be edited by hand. In code a 3D model is a **design**, because "model" already means the language model.
+
+```
+"make the shade wider" → build_3d_model tool ─┐
+a part dragged, or a number typed ────────────┴→ DesignWorkshop → IDesignStore → DesignHub ─SSE→ every open workshop
+```
+
+- **A design is a list of named parts** (`DesignPart`): a shape, its sizes, where it is. Never a mesh. That is what lets "the shade" be changed later, by either side. Millimetres, z up, the ground at 0, `at` is the part's centre.
+- **Changes are sent, not whole designs.** A `DesignChange` removes, changes and adds parts by name. A bad part is reported and left out, and the rest goes through.
+- **Everything goes through `DesignWorkshop`**, ADA's tools and the page alike. It is what saves the undo step and tells the other screens.
+- **`PartGeometry` works out placement, once, in C#.** The stage draws the matrices it is given, and ADA is told sizes from the same code, so the two cannot disagree.
+- **One request is one undo**, however many tool calls it took (`AssistantTurnContext.Id`).
+- **Tool names end in `_3d_model`** (`DesignTool.NameSuffix`). The chat page's link and the hands-free bar's jump to the workshop look for it.
+- **"This" and "it" work** because `ITurnGrounding` tells the model what is open and selected, only while a workshop is open.
+- **Manifold cuts the holes** (`ada-solids.js`), because a printed file must be watertight. Cutting plain triangles was tried first and left a third of the edges open. Its solids are not garbage collected: delete them.
+- **The libraries in `wwwroot/lib/modelling` are built from `tools/modelling-bundle`** and committed. Do not edit them, and do not use a CDN: the phone may reach only the ADA server.
 
 ## Solution hygiene
 
@@ -374,7 +446,7 @@ Setup is in `deploy/PC-COMPANION.md`.
 | Android min API | **24.0**, not the MAUI default of 21 — `AddMauiBlazorWebView()` is only supported on Android 24+. |
 | Dev ports | Server `5100`/`7100`, Web `5200`/`7200`. Set deliberately so the two ASP.NET processes never collide. |
 | `Syncfusion.Maui.Toolkit` | **Remove.** XAML-only, therefore dead weight under Blazor Hybrid, and it requires a registered licence key at runtime. |
-| Testing | xUnit v3 + Shouldly in `tests/`, for Core so far, with hand-written fakes. `RecognitionTests` run Whisper on real recordings and are skipped unless `ADA_SPEECH_MODELS` names a directory for the model, as the `Test` workflow does. **Avoid FluentAssertions**, v8+ is commercially licensed. |
+| Testing | xUnit v3 + Shouldly in `tests/`, for Core and API, with hand-written fakes. `RecognitionTests` run Whisper on real recordings and are skipped unless `ADA_SPEECH_MODELS` names a directory for the model, as the `Test` workflow does. **Avoid FluentAssertions**, v8+ is commercially licensed. |
 
 ## Build-out sequence
 
@@ -392,14 +464,14 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     **6a. System bars and the keyboard — fixed after the first run.** `targetSdkVersion=36` means Android lays the activity out edge-to-edge and, from Android 16, ignores the opt-out. The `BlazorWebView` therefore drew *under* the status bar, which put the shell header inside the bar's touch region: `Settings` and `Sign out` were not merely ugly, they were **impossible to press**. The keyboard was the mirror image — no `windowSoftInputMode`, so the WebView never resized and the chat composer sat behind the IME.
 
     Both are handled natively in `MainActivity`: `WindowSoftInputMode = SoftInput.AdjustResize`, plus an `OnApplyWindowInsetsListener` that pads the content view for `SystemBars() | Ime()`. **Not** CSS `env(safe-area-inset-*)` — in Android WebView those resolve against the display cutout rather than the system bars, so on a device without a notch they are simply `0` and the header stays under the clock. The padding exposes the window background behind the now-transparent bars, so `ada_window_background` matches `--ada-bg` and the bar icons are forced light.
-7. **Deployment — artifacts ready, not yet deployed.** The first home is the owner's own Windows PC, reached from the phone over Tailscale (`deploy/PC-AND-PHONE.md`); the VPS and domain come later. `deploy/` holds the systemd units, an Apache vhost, an environment-file template and a runbook, written for Ubuntu + Apache. Nothing has been run on a real VPS. Note the vhost serves one hostname and splits `/api` and `/health` to the API with everything else to the web head, so a phone has a single address to type.
+7. **Deployment — artifacts ready, not yet deployed.** The first home is the owner's own Windows PC, reached from the phone over Tailscale (`deploy/PC-AND-PHONE.md`); the VPS and domain come later. Installing it is item 22. `deploy/` holds the systemd units, an Apache vhost, an environment-file template and a runbook, written for Ubuntu + Apache. Nothing has been run on a real VPS. Note the vhost serves one hostname and splits `/api` and `/health` to the API with everything else to the web head, so a phone has a single address to type.
 8. **Records, calendar and memories — Stage 1 COMPLETE.** Notes, calendar events with recurrence, and memories: entities and account-scoped SQL stores in `Data`, endpoints in `Server`, HTTP stores in Core, and a dashboard that takes over `/` (chat moved to `/chat`) alongside full CRUD pages. Per-user isolation was re-verified for all three types the way conversations were. Recurrence expands at query time and is **zone-aware** — see the note below. Stages 2 (tool-calling, so ADA creates these itself) and 3 (Android reminders) are not started.
 9. **Tool-calling — Stage 2 COMPLETE.** `IAssistantTool` and `IToolRegistry` exist at last, and `AssistantPipeline` runs a bounded model→tool→model loop so ADA creates notes, events and memories itself. The system prompt is grounded with the user's local time and their most recent memories. Verified end to end with no paid credential, via a `!tool` marker in `EchoLlmProvider`. **The OpenAI tool path has never run against a real model** — there is no key on this machine, so only the Echo path is proven.
-10. **Android reminders — Stage 3 COMPLETE, and delivery verified.** `IReminderScheduler` with `LocalNotificationReminderScheduler` on MAUI and `NullReminderScheduler` elsewhere; `ReminderSync` in `UI-Shared` pushes 30 days of reminder-enabled occurrences to the device on app start, throttled to six hours, **and immediately after anything that changes the calendar**: the calendar page, or a chat turn that used a tool named `*_event`. A new calendar tool must keep that suffix, and a new page or head that edits events must call `ReminderSync.SyncAsync`, or its changes get no reminder until the next app start. Signing out clears the device's reminders. `POST_NOTIFICATIONS` is declared and prompted for at runtime; `SCHEDULE_EXACT_ALARM` deliberately is not, so the schedule mode is pinned to `InexactAllowWhileIdle` — the plugin's default is `setExactAndAllowWhileIdle`, which would need that restricted permission and fail on Android 12+. Verified by reading the merged `obj/.../android/AndroidManifest.xml`: the permission is present, the exact-alarm one is absent, and the plugin's `ScheduledAlarmReceiver` is registered.
+10. **Android reminders — Stage 3 COMPLETE, and delivery verified.** `IReminderScheduler` with `LocalNotificationReminderScheduler` on MAUI and `NullReminderScheduler` elsewhere; `ReminderSync` in `UI-Shared` pushes 30 days of reminder-enabled occurrences to the device on app start, throttled to six hours, **and immediately after anything that changes the calendar**: the calendar page, or a chat turn that used a tool named `*_event`. A new calendar tool must keep that suffix, and a new page or head that edits events must call `ReminderSync.SyncAsync`, or its changes get no reminder until the next app start. Signing out clears the device's reminders. `POST_NOTIFICATIONS` is declared and prompted for at runtime. **Exact alarms were first ruled out and are now requested** (item 20): `USE_EXACT_ALARM` on Android 13 and later, `SCHEDULE_EXACT_ALARM` on 12. The scheduler checks that they are allowed before asking for an exact time, since asking without permission throws, and falls back to `InexactAllowWhileIdle`.
 
     **A reminder has now been delivered on a device** — runtime prompt granted, alarm registered against `ScheduledAlarmReceiver` at exactly `start - 15min`, and the notification posted on the `ada_reminders` channel with the app backgrounded.
 
-    Two things only running it could show. First, **`ReminderSync` never ran at all**, on any head: `MainLayout` gated it on `firstRender`, but a restored session is established asynchronously by the first authenticated page, so nobody is signed in at that render and `firstRender` never comes round again. It is now gated on `Session.IsSignedIn` with a once-per-session flag. Second, **the inexact windows are wide** — `+1m22s` and `+25m22s` were observed on two alarms. That is the price of avoiding `SCHEDULE_EXACT_ALARM`, and it means "15 minutes before" is a hint, not a promise; a reminder can arrive well after the event has started. Do not tighten this by requesting the restricted permission without deciding that the precision is worth it.
+    Two things only running it could show. First, **`ReminderSync` never ran at all**, on any head: `MainLayout` gated it on `firstRender`, but a restored session is established asynchronously by the first authenticated page, so nobody is signed in at that render and `firstRender` never comes round again. It is now gated on `Session.IsSignedIn` with a once-per-session flag. Second, **the inexact windows are wide** — `+1m22s` and `+25m22s` were observed on two alarms. That was the price of avoiding the exact-alarm permissions, and still is wherever they are refused. Exact delivery has not yet been observed on a device.
 11. **Weather — COMPLETE.** `OpenMeteoWeatherProvider` in API, `GET /api/weather`, `HttpWeatherProvider` in Core, a `get_weather` tool, a dashboard card with current conditions and a five-day forecast, and a `weather.location` setting defaulting to `Tauranga, NZ`. Verified live against Open-Meteo, including the country-disambiguation case.
 12. **Discord.** Convert to a generic-host worker; slash commands → HTTP client → Server. Nothing depends on it; it is the proof that the client/server split is clean.
 
@@ -429,6 +501,24 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
     - Setup and what still has to be tried on real glasses: `deploy/ROKID-GLASSES.md`.
 
 17. **PC companion — built, never run on real Windows.** `ADA-MKII-Companion` plus the server, tools, settings switch and approval prompts described under "PC control". The rules, the link and its failure cases were tested against the running server, and the shared UI in a browser. The real program was run under Wine 9: sign-in, encrypted token, permissions window, opening an app, finding a file and opening it after approval all worked. **Unproven, because Wine lacks them or cannot show them:** the installed-app list, lock, sleep, restart, shutdown, media keys reaching a player, folders kept in OneDrive, and starting with Windows. No real model has called the `pc_*` tools either.
+
+18. **Web answers: COMPLETE, not yet used with a real search key or a real model.** See "Web answers" above. The whole path was run against the real server with a stand-in SearXNG and a stand-in model that obeyed a hostile page; every order was refused. The `Test` workflow reads one real page.
+
+19. **Pictures: built, never run on a real phone, real Windows or with a real model.** Described under "Pictures". Tested against the running server with a stand-in AI service, the shared UI in a browser, and the real companion under Wine, which pictured both a window and the whole screen. **Unproven:** the Android camera, Windows with several monitors or display scaling, a locked PC, the notification that a picture was taken, and how well any real model reads one.
+
+20. **Timers, alarms and speaking up: built, not yet run on a phone.** See "Speaking up" above. Tools `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `snooze_timer` and `do_not_disturb`; an `Alarms` table; countdowns on every page and on the mirror. Verified in a browser with stand-in speech, two devices at once and the mirror included. **Unproven:** the phone's notifications arriving exactly, a real voice saying any of it, and a real model choosing between a timer, an alarm and a calendar event. As with reminders, notifications are lost when the phone restarts, until ADA is next opened.
+
+21. **Workshop: built, tested only with a stand-in for the AI.** See "Workshop" above. In a desktop browser and at phone size: building by chat and by voice, dragging, turning, resizing, undo, two screens following each other, reconnecting after the server restarts, one account not seeing another's designs, and a saved STL with no open edges. **Unproven:** how well a real model designs things, the 3D view inside the phone app and its share sheet, a real 3D print, and the `Designs` migration on SQL Server. The mirror does not show designs.
+
+22. **Installer — COMPLETE, tested on GitHub's Windows machines, never on a home PC.** `ADA-Setup.exe` and `ADA.apk` need no developer tools. Guide: `deploy/PC-AND-PHONE.md`; from source: `deploy/DEVELOPER-SETUP.md`.
+    - **`downloads.yml` builds both, and every change to main becomes a public release.** It installs the result and works through setup by pressing the real buttons (`deploy/windows/test-installer.ps1`). Changing a control's name in `SetupWindow.xaml` means changing that script.
+    - **ADA Setup is part of `DataManager`** (`Setup/`, `--setup`), because that is the one program allowed to touch the database and create accounts. It is safe to run again, and running it is how an update applies new migrations: whichever exist, after a backup. The server still never migrates itself. It also tries an AI key directly, which rule 6 allows for the same reason: it is a server-side process, not a head.
+    - **LocalDB, not SQL Server Express**, so there is no service and no password. It belongs to a Windows user, which is why the server runs from sign-in to sign-out and not as a Windows service.
+    - **Only two steps run as administrator**, each in its own short-lived copy: installing LocalDB (pinned by SHA-256) and Microsoft's setting for drives with sectors over 4 KB, common on new PCs and fatal to every version of SQL Server.
+    - **The public app has no glasses support** (`IncludeRokidKit=false`), because Rokid's kit has no licence to be passed on. The version with it goes into a draft release, visible only to people who can write to the repository. Never attach it to a published release or a workflow run.
+    - **The phone app is signed with the `ANDROID_SIGNING_KEY` secret**, or with a throwaway key if there is none, in which case updates do not install over each other.
+    - **The released app is not trimmed.** Turning trimming on makes it smaller and quicker to start, but what it breaks shows only at run time.
+    - **Unproven:** signing in to Tailscale and sharing through it, SmartScreen, the drive setting, and the QR code on a real phone.
 
 ## Risks and standing rules
 

@@ -85,6 +85,9 @@ public sealed partial class HandsFreeSession(
     /// </summary>
     public event Action<string>? ToolUsed;
 
+    /// <summary>Sees everything heard before it is treated as a request. See <see cref="AlertAnswer"/>.</summary>
+    public AlertAnswer? Alerts { get; set; }
+
     public bool IsSupported => ears.IsSupported;
 
     /// <summary>Whether she can be interrupted by voice here, or only by <see cref="Attend"/>.</summary>
@@ -119,6 +122,9 @@ public sealed partial class HandsFreeSession(
     /// </summary>
     public string Caption => _caption.Text;
 
+    /// <summary>The web pages her answer drew on.</summary>
+    public IReadOnlyList<WebSource> Sources { get; private set; } = [];
+
     public string? Error { get; private set; }
 
     /// <summary>Starts listening. Returns at once; progress shows in <see cref="Preparing"/>.</summary>
@@ -140,6 +146,7 @@ public sealed partial class HandsFreeSession(
             _quiet = Finished();
             Preparing = "Getting ready to listen\u2026";
             Error = Heard = Reply = null;
+            Sources = [];
 
             var previous = _run;
             var life = _life;
@@ -171,6 +178,68 @@ public sealed partial class HandsFreeSession(
         if (IsOn && Preparing is null)
         {
             Begin(_ => Task.CompletedTask);
+        }
+    }
+
+    /// <summary>
+    /// Says something nobody asked for, once she has finished what she is doing.
+    /// Completes when it has been said or interrupted. False if she is not on, so
+    /// that it can be said some other way.
+    ///
+    /// She does not listen for a follow-up afterwards: the user did not start this,
+    /// and may well be talking to somebody else.
+    /// </summary>
+    public async Task<bool> AnnounceAsync(string text, CancellationToken cancellationToken)
+    {
+        Task? saying = null;
+
+        while (saying is null)
+        {
+            Task current;
+
+            lock (_gate)
+            {
+                if (Preparing is not null || _life is not { IsCancellationRequested: false })
+                {
+                    return false;
+                }
+
+                current = _turn;
+
+                if (current.IsCompleted)
+                {
+                    saying = Begin(token => AnnounceAsync(text, token, cancellationToken), attentive: false);
+                    break;
+                }
+            }
+
+            // Turns never throw, so only our own cancellation can end this early.
+            await current.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return true;
+            }
+        }
+
+        await saying;
+        return true;
+    }
+
+    private async Task AnnounceAsync(string text, CancellationToken interrupted, CancellationToken silenced)
+    {
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(interrupted, silenced);
+
+        Heard = null;
+        _lastReply = text;
+
+        try
+        {
+            await SayAsync(text, either.Token);
+        }
+        catch (OperationCanceledException) when (!interrupted.IsCancellationRequested)
+        {
+            // Silenced. Nothing took its place, so the turn ends in the ordinary way.
         }
     }
 
@@ -317,6 +386,23 @@ public sealed partial class HandsFreeSession(
         }
 
         var woken = _wake.TryMatch(text, out var command);
+        var attentive = _turn.IsCompleted && utterance.StartedAt <= Interlocked.Read(ref _attentiveUntil);
+
+        // An alarm going off can be answered without the wake phrase, even while she
+        // is speaking, which she mostly will be.
+        if (Alerts?.Invoke(woken ? WakePhrase.Normalise(command) : words, woken || attentive) is { } answer)
+        {
+            Begin(
+                async token =>
+                {
+                    if (await answer() is { } said)
+                    {
+                        await SayAsync(said, token);
+                    }
+                },
+                attentive: false);
+            return;
+        }
 
         if (!_turn.IsCompleted)
         {
@@ -328,7 +414,7 @@ public sealed partial class HandsFreeSession(
                 return;
             }
         }
-        else if (!woken && utterance.StartedAt <= Interlocked.Read(ref _attentiveUntil))
+        else if (!woken && attentive)
         {
             woken = true;
             command = text;
@@ -379,23 +465,30 @@ public sealed partial class HandsFreeSession(
         }
     }
 
-    /// <summary>Replaces whatever she is doing. She is attentive once <paramref name="act"/> finishes.</summary>
-    private void Begin(Func<CancellationToken, Task> act)
+    /// <summary>
+    /// Replaces whatever she is doing. Once <paramref name="act"/> finishes she is
+    /// attentive, or waiting for the wake phrase if <paramref name="attentive"/> is false.
+    /// </summary>
+    private Task Begin(Func<CancellationToken, Task> act, bool attentive = true)
     {
         lock (_gate)
         {
             if (_life is not { IsCancellationRequested: false } life)
             {
-                return;
+                return Task.CompletedTask;
             }
 
             _turnCts?.Cancel();
             _turnCts = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
-            _turn = TurnAsync(_turn, act, _turnCts);
+            return _turn = TurnAsync(_turn, act, attentive, _turnCts);
         }
     }
 
-    private async Task TurnAsync(Task previous, Func<CancellationToken, Task> act, CancellationTokenSource cts)
+    private async Task TurnAsync(
+        Task previous,
+        Func<CancellationToken, Task> act,
+        bool attentive,
+        CancellationTokenSource cts)
     {
         await Task.Yield();
         await previous;
@@ -419,7 +512,15 @@ public sealed partial class HandsFreeSession(
             }
 
             token.ThrowIfCancellationRequested();
-            BeAttentive();
+
+            if (attentive)
+            {
+                BeAttentive();
+            }
+            else
+            {
+                Set(VoiceSessionState.Idle);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -452,6 +553,7 @@ public sealed partial class HandsFreeSession(
     {
         Heard = command;
         Reply = Error = null;
+        Sources = [];
         Set(VoiceSessionState.Thinking);
 
         var sentences = Channel.CreateUnbounded<string>();
@@ -523,6 +625,11 @@ public sealed partial class HandsFreeSession(
 
                         break;
 
+                    case ChatStreamEvent.SourcesType when evt.Sources is { } sources:
+                        Sources = [.. Sources.Concat(sources).DistinctBy(s => s.Url)];
+                        Changed?.Invoke();
+                        break;
+
                     case ChatStreamEvent.DoneType:
                         _conversationId = evt.ConversationId ?? _conversationId;
                         failure = null;
@@ -565,6 +672,7 @@ public sealed partial class HandsFreeSession(
     {
         Reply = text;
         Error = null;
+        Sources = [];
         await SpeakAsync(SpeechText.ForSpeaking(text), cancellationToken);
     }
 

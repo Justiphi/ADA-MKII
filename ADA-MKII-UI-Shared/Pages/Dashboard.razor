@@ -28,6 +28,12 @@
         <p>No response from <strong>@Server.BaseAddress</strong>.</p>
         <div class="chat-offline-actions">
             <button type="button" class="composer-button" @onclick="RetryAsync">Try again</button>
+            @if (Server.CanEdit)
+            {
+                <button type="button" class="settings-back" @onclick="@(() => Navigation.NavigateTo("/login"))">
+                    Change server
+                </button>
+            }
         </div>
     </div>
     return;
@@ -167,6 +173,8 @@
                 </ul>
             }
         </section>
+
+        <AlarmsCard />
 
         <section class="dash-card">
             <header class="dash-card-head">

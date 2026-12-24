@@ -12,6 +12,17 @@ public static class ApiRoutes
     /// <summary>Streams a conversational turn as server-sent events.</summary>
     public const string Chat = "/api/chat";
 
+    /// <summary>
+    /// Where a phone gets the ADA app and this server's address. Present only on a
+    /// server that was given an app to hand out.
+    /// </summary>
+    public static class Phone
+    {
+        public const string Page = "/phone";
+
+        public const string App = "/phone/ADA.apk";
+    }
+
     public static class Auth
     {
         /// <summary>Exchanges a username and password for a bearer token. Anonymous.</summary>
@@ -64,6 +75,35 @@ public static class ApiRoutes
         public static string CancelOccurrence(Guid id) => $"{Base}/{id}/cancel";
     }
 
+    public static class Alarms
+    {
+        public const string Base = "/api/alarms";
+
+        public static string ById(Guid id) => $"{Base}/{id}";
+
+        public static string Dismiss(Guid id) => $"{Base}/{id}/dismiss";
+    }
+
+    /// <summary>3D models. Called designs in code, where "model" means the language model.</summary>
+    public static class Designs
+    {
+        public const string Base = "/api/designs";
+
+        /// <summary>How often the server proves the feed is alive. Both ends depend on it.</summary>
+        public const int HeartbeatSeconds = 20;
+
+        public const string Selection = $"{Base}/selection";
+
+        public static string ById(Guid id) => $"{Base}/{id}";
+
+        public static string Changes(Guid id) => $"{Base}/{id}/changes";
+
+        public static string Undo(Guid id) => $"{Base}/{id}/undo";
+
+        /// <summary>Changes as they happen (server-sent events).</summary>
+        public static string Feed(Guid? open) => open is null ? $"{Base}/feed" : $"{Base}/feed?open={open}";
+    }
+
     public static class Weather
     {
         public const string Base = "/api/weather";
@@ -90,6 +130,12 @@ public static class ApiRoutes
     {
         /// <summary>The model providers this server offers, by name.</summary>
         public const string Providers = "/api/llm/providers";
+    }
+
+    public static class Web
+    {
+        /// <summary>The search services this server offers, by name.</summary>
+        public const string SearchProviders = "/api/web/search-providers";
     }
 
     public static class Pc

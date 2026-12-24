@@ -1,0 +1,697 @@
+@page "/workshop"
+@inherits AuthenticatedPage
+@implements IAsyncDisposable
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Alerts
+@using ADA_MKII_Core.Client
+@using ADA_MKII_Core.Contracts
+@using ADA_MKII_Core.Tools
+@using ADA_MKII_Core.Workshop
+@using ADA_MKII_UI_Shared.Services
+@inject IDesignStore Designs
+@inject IDesignFeed Feed
+@inject IAssistantPipeline Pipeline
+@inject AssistantPresence Presence
+@inject PcApprovals PcRequests
+@inject ReminderSync Reminders
+@inject AlertWatch Alerts
+
+<PageTitle>Workshop · ADA</PageTitle>
+
+@if (!Ready)
+{
+    <p class="chat-empty">Loading…</p>
+    return;
+}
+
+@if (Unreachable && _design is null)
+{
+    <div class="chat-offline" role="alert">
+        <h1>Cannot reach ADA</h1>
+        <p>No response from <strong>@Server.BaseAddress</strong>.</p>
+        <div class="chat-offline-actions">
+            <button type="button" class="composer-button" @onclick="RetryAsync">Try again</button>
+        </div>
+    </div>
+    return;
+}
+
+<div class="workshop">
+
+    <div class="workshop-bar">
+        @if (_design is { } open)
+        {
+            <input class="workshop-title" aria-label="Name of this model" value="@open.Title" maxlength="200"
+                   @onchange="e => EditAsync(new() { Title = e.Value?.ToString() })" />
+        }
+
+        @if (_all.Count > 1)
+        {
+            <select class="workshop-select" aria-label="Open a model" value="@_design?.Id"
+                    @onchange="e => OpenAsync(Guid.Parse(e.Value!.ToString()!))">
+                @foreach (var item in _all)
+                {
+                    <option value="@item.Id">@item.Title</option>
+                }
+            </select>
+        }
+
+        <button type="button" class="chat-new" @onclick="NewAsync">New</button>
+
+        @if (_design is not null)
+        {
+            <button type="button" class="chat-new" disabled="@(!_design.CanUndo)" @onclick="UndoAsync">Undo</button>
+            <button type="button" class="chat-new" disabled="@(!HasSolids)" title="For 3D printing software" @onclick="SaveAsync">Save STL</button>
+            <button type="button" class="chat-new" @onclick="DeleteAsync">@(_deleting ? "Really delete it?" : "Delete")</button>
+        }
+    </div>
+
+    <div class="workshop-floor">
+
+        <div class="workshop-stage">
+            <DesignStage @ref="_stage" Design="_design" Selected="@_selected" Mode="@_mode"
+                         OnPicked="SelectAsync" OnEdited="EditPartAsync" />
+
+            @if (_design is null || (_design.Parts.Count == 0 && !_busy))
+            {
+                <div class="workshop-empty">
+                    <p>What shall we build?</p>
+                    <div class="chat-suggestions">
+                        @foreach (var idea in Ideas)
+                        {
+                            <button type="button" class="settings-back" disabled="@_busy" @onclick="() => AskAsync(idea)">@idea</button>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (_design is { Parts.Count: > 0 } shown)
+            {
+                <p class="workshop-size">@SizeOf(shown)</p>
+            }
+
+            <div class="workshop-tools">
+                <div class="workshop-tool-group" role="group" aria-label="What dragging a part does">
+                    @foreach (var (mode, label) in Modes)
+                    {
+                        <button type="button" aria-pressed="@(_mode == mode ? "true" : "false")" @onclick="() => _mode = mode">@label</button>
+                    }
+                </div>
+                <div class="workshop-tool-group" role="group" aria-label="View from">
+                    @foreach (var (from, label) in Views)
+                    {
+                        <button type="button" @onclick="() => LookAsync(new() { From = from })">@label</button>
+                    }
+                </div>
+                <div class="workshop-tool-group">
+                    <button type="button" aria-pressed="@(_view.SeeThrough is true ? "true" : "false")"
+                            @onclick="() => LookAsync(new() { SeeThrough = _view.SeeThrough is not true })">See inside</button>
+                    <button type="button" aria-pressed="@(_view.Turning is true ? "true" : "false")"
+                            @onclick="() => LookAsync(new() { Turning = _view.Turning is not true })">Spin</button>
+                </div>
+                <label class="workshop-explode">
+                    Pull apart
+                    <input type="range" min="0" max="100" step="5" value="@(_view.Explode ?? 0)"
+                           @oninput="e => LookAsync(new() { Explode = int.Parse(e.Value!.ToString()!, System.Globalization.CultureInfo.InvariantCulture) })" />
+                </label>
+            </div>
+        </div>
+
+        <aside class="workshop-side">
+            @if (Selected is { } part)
+            {
+                <DesignPartPanel @key="part.Name" Part="part" Others="_design!.Parts"
+                                 OnChange="EditPartAsync" OnDuplicate="DuplicateAsync" OnRemove="RemoveAsync" />
+            }
+
+            <div class="workshop-parts-head">
+                <h2>Parts</h2>
+                <select class="workshop-select" aria-label="Add a shape" @key="_added" @onchange="e => AddAsync(e.Value?.ToString())">
+                    <option value="">Add a shape…</option>
+                    @foreach (var shape in Addable)
+                    {
+                        <option value="@shape">@char.ToUpperInvariant(shape[0])@shape[1..]</option>
+                    }
+                </select>
+            </div>
+
+            <ul class="workshop-parts">
+                @foreach (var item in _design?.Parts ?? [])
+                {
+                    <li @key="item.Name">
+                        <button type="button" aria-pressed="@(item.Name == _selected ? "true" : "false")"
+                                @onclick="() => SelectAsync(item.Name == _selected ? null : item.Name)">
+                            <span class="workshop-swatch @(item.CutFrom is null ? "" : "is-hole")" style="--part: @item.Colour"></span>
+                            @item.Name
+                            @if (item.CutFrom is not null)
+                            {
+                                <small>hole</small>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+        </aside>
+    </div>
+
+    @if (_error is not null || Error is not null)
+    {
+        <div class="chat-error" role="alert">@(_error ?? Error)</div>
+    }
+    else if (_offline)
+    {
+        <p class="workshop-reply" role="status">Reconnecting to ADA…</p>
+    }
+    else if (_doing is not null)
+    {
+        <p class="workshop-reply" role="status">@_doing</p>
+    }
+    else if (_reply.Length > 0)
+    {
+        <p class="workshop-reply" role="status">@_reply</p>
+        <WebSources Sources="_sources" />
+    }
+
+    <form class="composer" @onsubmit="() => AskAsync(_draft)" @onsubmit:preventDefault>
+        <input class="composer-input" @bind="_draft" @bind:event="oninput" disabled="@_busy"
+               placeholder="@(_selected is null ? "Tell ADA what to build or change" : $"Tell ADA what to do with {_selected}")"
+               aria-label="Tell ADA what to build or change" />
+        @if (_busy)
+        {
+            <button type="button" class="composer-button stop" @onclick="() => _turn?.Cancel()">Stop</button>
+        }
+        else
+        {
+            <button type="submit" class="composer-button" disabled="@string.IsNullOrWhiteSpace(_draft)">Send</button>
+        }
+    </form>
+</div>
+
+@code {
+    private static readonly string[] Ideas =
+    [
+        "Build a desk lamp",
+        "Design a phone stand I can 3D print",
+        "Make a gear with 24 teeth and a hole for a 6 mm shaft",
+    ];
+
+    private static readonly (string, string)[] Modes = [("move", "Move"), ("turn", "Turn"), ("resize", "Resize")];
+
+    private static readonly (string, string)[] Views = [("corner", "Corner"), ("front", "Front"), ("right", "Side"), ("top", "Top")];
+
+    /// <summary>The shapes that make sense without an outline to go with them.</summary>
+    private static readonly string[] Addable =
+        [Shapes.Box, Shapes.Cylinder, Shapes.Sphere, Shapes.Cone, Shapes.Tube, Shapes.Ring, Shapes.Gear];
+
+    private readonly CancellationTokenSource _leaving = new();
+    private DesignStage? _stage;
+    private IReadOnlyList<DesignSummaryDto> _all = [];
+    private DesignDto? _design;
+    private DesignView _view = new();
+    private string? _selected;
+    private string _mode = "move";
+    private string? _error;
+    private bool _offline;
+    private bool _deleting;
+    private int _added;
+
+    private CancellationTokenSource? _watching;
+    private bool _feedStarted;
+
+    private string _draft = string.Empty;
+    private string _reply = string.Empty;
+    private IReadOnlyList<WebSource> _sources = [];
+    private string? _doing;
+    private bool _busy;
+    private Guid? _conversationId;
+    private CancellationTokenSource? _turn;
+
+    private DesignPart? Selected => _design?.Parts.FirstOrDefault(p => p.Name == _selected);
+
+    private bool HasSolids => _design?.Parts.Any(p => p.CutFrom is null) == true;
+
+    /// <summary>Opens whatever was worked on last, unless something is open already.</summary>
+    protected override async Task LoadAsync()
+    {
+        _all = await Designs.ListAsync(100, _leaving.Token);
+        var id = _design?.Id ?? _all.FirstOrDefault()?.Id;
+        Show(id is null ? null : await Designs.GetAsync(id.Value, _leaving.Token));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // Not on the first render: see AuthenticatedPage. The page is still loading then.
+        if (Ready && !Unreachable && !_feedStarted)
+        {
+            _feedStarted = true;
+            _ = FollowAsync();
+        }
+    }
+
+    // ---- Changes made elsewhere ----
+
+    /// <summary>
+    /// Shows whatever happens to designs until the page closes: what ADA does,
+    /// from any device, and edits by hand on another screen.
+    /// </summary>
+    private async Task FollowAsync()
+    {
+        var wait = TimeSpan.FromSeconds(1);
+
+        while (!_leaving.IsCancellationRequested)
+        {
+            _watching = CancellationTokenSource.CreateLinkedTokenSource(_leaving.Token);
+
+            try
+            {
+                await foreach (var change in Feed.WatchAsync(_design?.Id, _watching.Token))
+                {
+                    if (change is null)
+                    {
+                        wait = TimeSpan.FromSeconds(1);
+                        _offline = false;
+                        await CatchUpAsync();
+                    }
+                    else
+                    {
+                        await ReceiveAsync(change);
+                    }
+
+                    StateHasChanged();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Leaving, or starting again for a different design.
+                continue;
+            }
+            catch (AdaApiException ex) when (ex.IsAuthFailure)
+            {
+                await ReloadAsync();
+                return;
+            }
+            catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+            {
+                _offline = true;
+                StateHasChanged();
+            }
+            finally
+            {
+                _watching.Dispose();
+                _watching = null;
+            }
+
+            try
+            {
+                await Task.Delay(wait, Clock, _leaving.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            wait = TimeSpan.FromSeconds(Math.Min(30, wait.TotalSeconds * 2));
+        }
+    }
+
+    /// <summary>
+    /// What happened between loading the page, or losing the connection, and now.
+    /// A model started in that gap is why the page was opened, when it was opened
+    /// by asking for one aloud.
+    /// </summary>
+    private async Task CatchUpAsync()
+    {
+        var before = _all.FirstOrDefault()?.Id;
+        _all = await Designs.ListAsync(100, _leaving.Token);
+        var latest = _all.FirstOrDefault()?.Id;
+
+        if ((latest != before ? latest : _design?.Id ?? latest) is { } id)
+        {
+            Show(await Designs.GetAsync(id, _leaving.Token));
+        }
+    }
+
+    private async Task ReceiveAsync(DesignEvent change)
+    {
+        if (change.Deleted)
+        {
+            _all = [.. _all.Where(d => d.Id != change.DesignId)];
+
+            if (_design?.Id == change.DesignId)
+            {
+                Show(_all.Count == 0 ? null : await Designs.GetAsync(_all[0].Id, _leaving.Token));
+            }
+
+            return;
+        }
+
+        if (change.Design is { } design)
+        {
+            Remember(design);
+
+            if (change.Follow ? design.Id != _design?.Id || design.Version > _design.Version : design.Id == _design?.Id && design.Version > _design.Version)
+            {
+                Show(design);
+            }
+        }
+
+        if (change.View is { } view && _design?.Id == change.DesignId)
+        {
+            // The stage has to have the design before it can be told how to look at it.
+            StateHasChanged();
+            await Task.Yield();
+            await LookAsync(view);
+        }
+    }
+
+    private void Remember(DesignDto design) =>
+        _all = [new(design.Id, design.Title, design.Parts.Count, design.UpdatedUtc), .. _all.Where(d => d.Id != design.Id)];
+
+    private void Show(DesignDto? design)
+    {
+        if (design?.Id != _design?.Id)
+        {
+            _selected = null;
+            _deleting = false;
+            _view = new() { SeeThrough = _view.SeeThrough, Turning = _view.Turning };
+        }
+
+        _design = design;
+
+        if (Selected is null)
+        {
+            _selected = null;
+        }
+    }
+
+    // ---- Changes made here ----
+
+    private async Task OpenAsync(Guid id)
+    {
+        await TryAsync(async () =>
+        {
+            Show(await Designs.GetAsync(id, _leaving.Token));
+            await WatchAfreshAsync();
+        });
+    }
+
+    private async Task NewAsync() => await TryAsync(async () =>
+    {
+        var design = await Designs.CreateAsync(null, _leaving.Token);
+        _reply = string.Empty;
+        _sources = [];
+        Remember(design);
+        Show(design);
+        await WatchAfreshAsync();
+    });
+
+    /// <summary>Tells the server which design is on screen now, by connecting again.</summary>
+    private async Task WatchAfreshAsync()
+    {
+        if (_watching is { } watching)
+        {
+            await watching.CancelAsync();
+        }
+    }
+
+    private Task EditPartAsync(DesignPartEdit edit) => EditAsync(new() { Change = [edit] });
+
+    private async Task EditAsync(DesignChange change) => await TryAsync(async () =>
+    {
+        if (_design is null)
+        {
+            Show(await Designs.CreateAsync(null, _leaving.Token));
+            await WatchAfreshAsync();
+        }
+
+        if (await Designs.ChangeAsync(_design!.Id, change, _leaving.Token) is not { } result)
+        {
+            _error = "That model has been deleted.";
+            return;
+        }
+
+        _error = result.Problems.Count == 0 ? null : string.Join(" ", result.Problems);
+        Remember(result.Design);
+
+        // Always, even when nothing changed: a part dragged somewhere it cannot go
+        // has to be put back, and a new object is what makes the stage redraw.
+        if (result.Design.Id == _design.Id && result.Design.Version >= _design.Version)
+        {
+            Show(result.Design);
+        }
+
+        if (change.Add is not null && result.Touched is [var added])
+        {
+            await SelectAsync(added);
+        }
+    });
+
+    private async Task AddAsync(string? shape)
+    {
+        // Puts the list back to its prompt.
+        _added++;
+
+        if (string.IsNullOrEmpty(shape))
+        {
+            return;
+        }
+
+        // In proportion to what is there, and beside it, so that it can be seen.
+        var size = 20.0;
+        var x = 0.0;
+
+        if (PartGeometry.Extent(_design?.Parts ?? []) is { } extent)
+        {
+            size = Math.Max(1, Math.Round(Math.Max(extent.Size.X, Math.Max(extent.Size.Y, extent.Size.Z)) / 4));
+            x = extent.Max.X + size;
+        }
+
+        var part = new DesignPart { Name = char.ToUpperInvariant(shape[0]) + shape[1..], Shape = shape, Width = size, Diameter = size, Height = size, At = [x, 0, size / 2] };
+
+        await EditAsync(new()
+        {
+            Add = [shape switch
+            {
+                Shapes.Ring => part with { Height = null, Thickness = size / 5, At = [x, 0, size / 10] },
+                Shapes.Gear => part with { Height = size / 4, At = [x, 0, size / 8] },
+                _ => part,
+            }],
+        });
+    }
+
+    private Task DuplicateAsync()
+    {
+        if (Selected is not { } part)
+        {
+            return Task.CompletedTask;
+        }
+
+        var space = PartGeometry.Extent(part);
+        var at = part.At ?? [0, 0, 0];
+
+        return EditAsync(new() { Add = [part with { At = [at[0] + Math.Round(space.Size.X * 1.1, 2), at[1], at[2]] }] });
+    }
+
+    private Task RemoveAsync() =>
+        _selected is null ? Task.CompletedTask : EditAsync(new() { Remove = [_selected] });
+
+    private async Task UndoAsync() => await TryAsync(async () =>
+    {
+        if (await Designs.UndoAsync(_design!.Id, _leaving.Token) is { } undone)
+        {
+            Remember(undone);
+            Show(undone);
+        }
+    });
+
+    private async Task DeleteAsync()
+    {
+        if (!_deleting)
+        {
+            _deleting = true;
+            return;
+        }
+
+        _deleting = false;
+
+        // The feed brings the news back, here as on every other screen.
+        await TryAsync(async () => await Designs.DeleteAsync(_design!.Id, _leaving.Token));
+    }
+
+    private async Task SelectAsync(string? name)
+    {
+        _selected = name;
+
+        if (_design is not null)
+        {
+            await TryAsync(() => Feed.SelectAsync(new(_design.Id, name), _leaving.Token));
+        }
+    }
+
+    private async Task LookAsync(DesignView view)
+    {
+        _view = new()
+        {
+            Explode = view.Explode ?? _view.Explode,
+            SeeThrough = view.SeeThrough ?? _view.SeeThrough,
+            Turning = view.Turning ?? _view.Turning,
+        };
+
+        if (_stage is not null)
+        {
+            await _stage.LookAsync(view);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        var name = string.Concat(_design!.Title.Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-')).Trim('-');
+
+        try
+        {
+            await _stage!.SaveAsync($"{(name.Length == 0 ? "model" : name)}.stl", _leaving.Token);
+        }
+        catch (JSException)
+        {
+            _error = "The file could not be saved.";
+        }
+    }
+
+    /// <summary>One change by hand, with the failures they all share.</summary>
+    private async Task TryAsync(Func<Task> action)
+    {
+        try
+        {
+            _error = null;
+            await action();
+        }
+        catch (OperationCanceledException) when (_leaving.IsCancellationRequested)
+        {
+            // The page closed first.
+        }
+        catch (AdaUnreachableException)
+        {
+            _error = $"No response from {Server.BaseAddress.Authority}, so that may not have been saved.";
+        }
+        catch (AdaApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    // ---- Talking to ADA ----
+
+    private async Task AskAsync(string message)
+    {
+        message = message.Trim();
+
+        if (message.Length == 0 || _busy)
+        {
+            return;
+        }
+
+        _draft = string.Empty;
+        _reply = string.Empty;
+        _sources = [];
+        _error = null;
+        _busy = true;
+        _doing = "Thinking…";
+        Presence.Set(VoiceSessionState.Thinking);
+
+        using var turn = CancellationTokenSource.CreateLinkedTokenSource(_leaving.Token);
+        _turn = turn;
+        var usedPc = false;
+        var usedCalendar = false;
+        var usedAlerts = false;
+
+        try
+        {
+            var request = new ChatRequest(_conversationId, message) { TimeZoneId = Zone.Id };
+
+            await foreach (var evt in Pipeline.RunAsync(request, turn.Token))
+            {
+                switch (evt.Type)
+                {
+                    case ChatStreamEvent.DeltaType:
+                        _doing = null;
+                        _reply += evt.Text;
+                        break;
+
+                    case ChatStreamEvent.ToolType:
+                        _doing = evt.Text?.EndsWith(DesignTool.NameSuffix, StringComparison.Ordinal) == true ? "Modelling…" : "Working on it…";
+                        usedPc |= evt.Text?.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) == true;
+                        usedCalendar |= evt.Text?.EndsWith("_event", StringComparison.Ordinal) == true;
+                        usedAlerts |= AlertTools.Changes(evt.Text);
+                        Presence.Set(VoiceSessionState.Thinking, _doing);
+                        break;
+
+                    case ChatStreamEvent.SourcesType when evt.Sources is { } sources:
+                        _sources = [.. _sources.Concat(sources).DistinctBy(s => s.Url)];
+                        break;
+
+                    case ChatStreamEvent.DoneType:
+                        _conversationId = evt.ConversationId ?? _conversationId;
+                        break;
+
+                    case ChatStreamEvent.ErrorType:
+                        _error = evt.Error;
+                        break;
+
+                    default:
+                        break;
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped. Whatever was built stays, and Undo takes it back.
+        }
+        catch (AdaApiException ex)
+        {
+            _error = $"ADA could not respond: {ex.Message}";
+        }
+        catch (AdaUnreachableException)
+        {
+            _error = $"Lost contact with {Server.BaseAddress.Authority}.";
+        }
+        finally
+        {
+            _turn = null;
+            _busy = false;
+            _doing = null;
+            Presence.Set(VoiceSessionState.Idle);
+        }
+
+        // Anything can be asked for here, so the same goes as for the chat page.
+        if (usedPc)
+        {
+            await PcRequests.RefreshAsync(CancellationToken.None);
+        }
+
+        if (usedAlerts)
+        {
+            Alerts.Refresh();
+        }
+
+        if (usedCalendar)
+        {
+            await Reminders.SyncAsync(CancellationToken.None);
+        }
+    }
+
+    private static string SizeOf(DesignDto design) => PartGeometry.Extent(design.Parts) is { } extent
+        ? $"{Round(extent.Size.X)} × {Round(extent.Size.Y)} × {Round(extent.Size.Z)} mm"
+        : string.Empty;
+
+    private static string Round(float value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    public async ValueTask DisposeAsync()
+    {
+        await _leaving.CancelAsync();
+        _leaving.Dispose();
+    }
+}

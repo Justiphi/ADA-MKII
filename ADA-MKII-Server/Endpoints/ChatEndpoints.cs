@@ -54,6 +54,11 @@ public static class ChatEndpoints
                 // The client hung up. Nothing to report and nobody to report it
                 // to; the pipeline has already stopped consuming the model.
             }
+            catch (PictureRefusedException ex)
+            {
+                // Something the user can fix, in words written for them.
+                await WriteEventAsync(response, ChatStreamEvent.Failed(ex.Message), cancellationToken);
+            }
 #pragma warning disable CA1031 // The stream has begun, so a thrown exception can
             // no longer become a ProblemDetails response. Surfacing it as a
             // terminal error event is the only way the client learns of it.

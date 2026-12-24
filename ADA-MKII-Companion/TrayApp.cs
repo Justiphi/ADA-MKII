@@ -43,6 +43,10 @@ public sealed class TrayApp : ApplicationContext
         _ui = SynchronizationContext.Current!;
         _link.Changed += (state, message) => _ui.Post(_ => Show(state, message), null);
 
+        services.GetRequiredService<CommandRunner>().LookedAtScreen += () => _ui.Post(
+            _ => _icon.ShowBalloonTip(3000, "ADA companion", "ADA just took a picture of this screen.", ToolTipIcon.Info),
+            null);
+
         // Once the message loop is running, or the sign-in window would block it.
         _ui.Post(async _ => await BeginAsync(), null);
     }

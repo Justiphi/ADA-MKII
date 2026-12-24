@@ -43,3 +43,9 @@ jobs:
 
       - name: Test
         run: dotnet run --project tests/ADA-MKII-Core.Tests -- -showliveoutput
+
+      # Fetches example.com, to prove that real pages get past the address check.
+      - name: Test the outbound clients
+        env:
+          ADA_LIVE_WEB: 1
+        run: dotnet run --project tests/ADA-MKII-API.Tests

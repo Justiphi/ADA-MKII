@@ -3,6 +3,8 @@
 @using ADA_MKII_Core.Client
 @using ADA_MKII_Core.Contracts
 @using ADA_MKII_Core.Tools
+@using ADA_MKII_Core.Web
+@using ADA_MKII_UI_Shared.Components
 @using ADA_MKII_UI_Shared.Models
 @using System.Net.Http
 @using System.Globalization
@@ -20,6 +22,7 @@
 @inject ADA_MKII_UI_Shared.Services.HandsFree HandsFree
 @inject ADA_MKII_UI_Shared.Services.PcApprovals PcRequests
 @inject ADA_MKII_UI_Shared.Services.ReminderSync Reminders
+@inject ADA_MKII_Core.Alerts.AlertWatch Alerts
 
 <PageTitle>ADA</PageTitle>
 
@@ -65,6 +68,7 @@
         </button>
     </div>
 
+    <div class="chat-scroll">
     <div class="chat-log" role="log" aria-live="polite">
         @if (_turns.Count == 0 && !_busy)
         {
@@ -82,10 +86,19 @@
         @foreach (var turn in _turns)
         {
             <div class="bubble @RoleClass(turn.Role)">
+                @if (turn.PictureUrl is { } pictureUrl)
+                {
+                    <img class="bubble-picture" src="@pictureUrl" alt="The picture you sent" />
+                }
                 <div class="bubble-body">@turn.Content@(turn.IsStreaming ? "▋" : string.Empty)</div>
                 @if (turn.ActiveTool is { } tool)
                 {
                     <div class="bubble-tool">@ToolLabel(tool)</div>
+                }
+                <WebSources Sources="turn.Sources" />
+                @if (turn.UsedWorkshop && !turn.IsStreaming)
+                {
+                    <a class="bubble-link" href="workshop">See it in the workshop</a>
                 }
                 @if (turn.TokensIn + turn.TokensOut > 0)
                 {
@@ -99,6 +112,16 @@
             <div class="chat-error" role="alert">@_error</div>
         }
     </div>
+    </div>
+
+    @if (_pictureUrl is not null)
+    {
+        <div class="composer-picture">
+            <img src="@_pictureUrl" alt="The picture to send" />
+            <span>Goes to your AI provider when you press Send.</span>
+            <button type="button" class="settings-back" @onclick="() => SetPicture(null)" disabled="@_busy">Remove</button>
+        </div>
+    }
 
     <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
 
@@ -116,6 +139,8 @@
                 @(_voice == VoiceSessionState.Listening ? "■" : "🎤")
             </button>
         }
+
+        <PictureButtons Disabled="@_busy" OnPicture="SetPicture" OnProblem="@(problem => _error = problem)" />
 
         @* Enter is handled explicitly rather than relying on the form's implicit
            submission, which does not fire reliably here - and a chat UI where
@@ -135,7 +160,7 @@
         }
         else
         {
-            <button type="submit" class="composer-button" disabled="@string.IsNullOrWhiteSpace(_draft)">Send</button>
+            <button type="submit" class="composer-button" disabled="@(string.IsNullOrWhiteSpace(_draft) && _picture is null)">Send</button>
         }
     </form>
 
@@ -145,6 +170,8 @@
     private readonly List<ChatTurn> _turns = [];
 
     private string _draft = string.Empty;
+    private Picture? _picture;
+    private string? _pictureUrl;
     private bool _busy;
     private bool _ready;
     private bool _unreachable;
@@ -171,7 +198,41 @@
         "Do I need a coat?",
     ];
 
-    protected override Task OnInitializedAsync() => ConnectAsync();
+    protected override Task OnInitializedAsync()
+    {
+        PcRequests.Changed += OnPcRequestsChanged;
+        TakeScreenPicture();
+        return ConnectAsync();
+    }
+
+    private void OnPcRequestsChanged() => InvokeAsync(() =>
+    {
+        TakeScreenPicture();
+        StateHasChanged();
+    });
+
+    /// <summary>Picks up an approved picture of the PC's screen, with the question that led to it.</summary>
+    private void TakeScreenPicture()
+    {
+        if (PcRequests.TakePicture() is not { } picture)
+        {
+            return;
+        }
+
+        SetPicture(picture);
+
+        if (string.IsNullOrWhiteSpace(_draft))
+        {
+            _draft = _turns.LastOrDefault(t => t.Role == ChatRole.User)?.Content ?? string.Empty;
+        }
+    }
+
+    private void SetPicture(Picture? picture)
+    {
+        _picture = picture;
+        _pictureUrl = picture?.ToDataUrl();
+        _error = null;
+    }
 
     /// <summary>
     /// Asks the browser which zone it is in, once the page is live enough to run
@@ -263,6 +324,18 @@
         "forget" => "Finding that memory…",
         "get_weather" => "Checking the weather…",
         "get_briefing" => "Putting your briefing together…",
+        WebTools.Search => "Searching the web…",
+        WebTools.Read => "Reading the page…",
+        "look_again" => "Looking again…",
+        "pc_look_at_screen" => "Looking at your screen…",
+        "set_timer" => "Starting it…",
+        "set_alarm" => "Setting it…",
+        "list_timers" => "Checking your timers…",
+        "cancel_timer" => "Cancelling it…",
+        "snooze_timer" => "Snoozing it…",
+        AlertTools.DoNotDisturb => "Noted…",
+        "build_3d_model" => "Modelling…",
+        _ when tool.EndsWith(DesignTool.NameSuffix, StringComparison.Ordinal) => "Working on your 3D model…",
         "pc_find_files" => "Looking on your PC…",
         _ when tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) => "Talking to your PC…",
         _ => $"Running {tool}…",
@@ -301,18 +374,21 @@
     private async Task SendAsync()
     {
         var message = _draft.Trim();
-        if (message.Length == 0 || _busy)
+        var picture = _picture;
+        var pictureUrl = _pictureUrl;
+
+        if ((message.Length == 0 && picture is null) || _busy)
         {
             return;
         }
 
         _draft = string.Empty;
-        _error = null;
+        SetPicture(null);
         _busy = true;
 
         // Show the user's message immediately rather than waiting for the round
         // trip: the server has already been told to persist it.
-        _turns.Add(new ChatTurn { Role = ChatRole.User, Content = message });
+        _turns.Add(new ChatTurn { Role = ChatRole.User, Content = message, PictureUrl = pictureUrl });
 
         var reply = new ChatTurn { Role = ChatRole.Assistant, IsStreaming = true };
         _turns.Add(reply);
@@ -321,12 +397,13 @@
         Presence.Set(VoiceSessionState.Thinking);
         var usedPc = false;
         var calendarTouched = false;
+        var alertsTouched = false;
 
         try
         {
             // The zone travels with the turn: the server cannot work out where the
             // user is, and "remind me tomorrow at 3" depends entirely on it.
-            var chatRequest = new ChatRequest(_conversationId, message) { TimeZoneId = Zone.Id };
+            var chatRequest = new ChatRequest(_conversationId, message) { TimeZoneId = Zone.Id, Picture = picture };
 
             await foreach (var evt in Pipeline.RunAsync(chatRequest, _cts.Token))
             {
@@ -343,7 +420,13 @@
                         reply.ActiveTool = evt.Text;
                         Presence.Set(VoiceSessionState.Thinking, evt.Text is null ? null : ToolLabel(evt.Text));
                         usedPc |= evt.Text?.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) == true;
+                        alertsTouched |= AlertTools.Changes(evt.Text);
+                        reply.UsedWorkshop |= evt.Text?.EndsWith(DesignTool.NameSuffix, StringComparison.Ordinal) == true;
                         calendarTouched |= ChangesCalendar(evt.Text);
+                        break;
+
+                    case ChatStreamEvent.SourcesType when evt.Sources is { } sources:
+                        reply.Sources = [.. reply.Sources.Concat(sources).DistinctBy(s => s.Url)];
                         break;
 
                     case ChatStreamEvent.DoneType:
@@ -400,6 +483,12 @@
         {
             await PcRequests.RefreshAsync(CancellationToken.None);
         }
+
+        if (alertsTouched)
+        {
+            Alerts.Refresh();
+        }
+
         // Even after Stop or an error: the event may already have been saved. Not
         // awaited until the end, so it does not hold up the spoken reply.
         var reminders = calendarTouched ? Reminders.SyncAsync(CancellationToken.None) : Task.CompletedTask;
@@ -496,11 +585,13 @@
     {
         _turns.Clear();
         _conversationId = null;
-        _error = null;
+        SetPicture(null);
     }
 
     public async ValueTask DisposeAsync()
     {
+        PcRequests.Changed -= OnPcRequestsChanged;
+
         // Cancel in flight work so a closed tab stops the turn server-side
         // instead of streaming tokens nobody will read.
         if (_cts is not null)

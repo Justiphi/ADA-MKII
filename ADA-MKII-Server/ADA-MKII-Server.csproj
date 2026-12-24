@@ -11,6 +11,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>ADA_MKII_Server</RootNamespace>
     <UserSecretsId>ada-mkii-server</UserSecretsId>
+    <!-- For the Windows installer, where the server runs unseen from sign-in on. -->
+    <OutputType Condition="'$(HideConsole)' == 'true'">WinExe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>

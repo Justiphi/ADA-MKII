@@ -27,11 +27,16 @@ public interface IReminderScheduler
 
     /// <summary>
     /// Replaces every pending reminder with the ones derived from
-    /// <paramref name="occurrences"/>, and returns how many were scheduled.
+    /// <paramref name="occurrences"/> and <paramref name="alarms"/>, and returns how many were scheduled.
     ///
     /// Replace rather than merge: occurrences have no stable identity across a
     /// series edit, so reconciling them individually would leave orphans behind
     /// for any event that moved or was cancelled.
     /// </summary>
-    Task<int> SyncAsync(IReadOnlyList<EventOccurrenceDto> occurrences, CancellationToken cancellationToken);
+    /// <param name="occurrences">Events, each notified ahead of its start.</param>
+    /// <param name="alarms">One entry for each time one goes off, notified exactly then where the platform allows.</param>
+    Task<int> SyncAsync(
+        IReadOnlyList<EventOccurrenceDto> occurrences,
+        IReadOnlyList<AlarmDto> alarms,
+        CancellationToken cancellationToken);
 }

@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Calendar;
+using ADA_MKII_Core.Web;
 
 namespace ADA_MKII_Core.Pipeline;
 
@@ -16,14 +17,23 @@ namespace ADA_MKII_Core.Pipeline;
 /// </summary>
 public sealed class AssistantTurnContext(TimeProvider clock)
 {
+    /// <summary>This turn. Changes made under one id can be undone as one.</summary>
+    public Guid Id { get; } = Guid.CreateVersion7();
+
     /// <summary>The user's zone. UTC until the turn sets otherwise.</summary>
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
+
+    /// <summary>The conversation this turn belongs to, once the pipeline has found or created it.</summary>
+    public Guid ConversationId { get; set; }
 
     /// <summary>
     /// What ADA said last in this conversation, or null at its start. Tools that
     /// delete things use it to check that a confirmation answers a question.
     /// </summary>
     public string? PreviousReply { get; set; }
+
+    /// <summary>The web addresses that may be opened this turn.</summary>
+    public KnownAddresses Addresses { get; } = new();
 
     /// <summary>Now, as an absolute instant.</summary>
     public DateTimeOffset Now => clock.GetUtcNow();

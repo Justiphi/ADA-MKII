@@ -1,6 +1,7 @@
 @using ADA_MKII_UI_Shared.Services
 @implements IDisposable
 @inject PcApprovals Approvals
+@inject NavigationManager Navigation
 
 @* Lives in the shell rather than on a page, so a request is never hidden by
    navigating away from the chat that caused it. *@
@@ -25,6 +26,11 @@
             <div class="pc-approval @(result.Ok ? null : "failed")">
                 <p class="pc-approval-text">@result.Message</p>
                 <div class="pc-approval-actions">
+                    @* Gone once the chat page has picked it up. *@
+                    @if (Approvals.Picture is not null)
+                    {
+                        <button type="button" class="composer-button" @onclick="OpenChat">Open Chat</button>
+                    }
                     <button type="button" class="settings-back" @onclick="Approvals.DismissResult">OK</button>
                 </div>
             </div>
@@ -34,6 +40,12 @@
 
 @code {
     protected override void OnInitialized() => Approvals.Changed += OnChanged;
+
+    private void OpenChat()
+    {
+        Navigation.NavigateTo("/chat");
+        Approvals.DismissResult();
+    }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 

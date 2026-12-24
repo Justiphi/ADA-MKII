@@ -51,7 +51,9 @@ public sealed class EchoLlmProvider : ILlmProvider
             yield break;
         }
 
-        var reply = problem ?? $"[echo provider] You said: {prompt}";
+        var reply = problem ?? (last?.Picture is { } picture
+            ? $"[echo provider] You sent a picture of {picture.Jpeg.Length} bytes. A real model would look at it."
+            : $"[echo provider] You said: {prompt}");
 
         await foreach (var delta in StreamWordsAsync(reply, request, cancellationToken))
         {

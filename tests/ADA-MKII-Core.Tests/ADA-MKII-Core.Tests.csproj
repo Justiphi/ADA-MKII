@@ -17,6 +17,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Shouldly" />
   </ItemGroup>
 
@@ -28,6 +29,13 @@
   <!-- Plain C# from the MAUI head, which cannot itself be referenced from here. -->
   <ItemGroup>
     <Compile Include="..\..\ADA-MKII-UI\Glasses\Rokid*.cs" LinkBase="Glasses" />
+  </ItemGroup>
+
+  <!-- Likewise from the Windows setup program, without the parts that need Windows. -->
+  <ItemGroup>
+    <Compile Include="..\..\ADA-MKII-DataManager\Setup\*.cs" LinkBase="Setup"
+             Exclude="..\..\ADA-MKII-DataManager\Setup\*.xaml.cs;..\..\ADA-MKII-DataManager\Setup\LocalDatabase.cs;..\..\ADA-MKII-DataManager\Setup\ServerControl.cs" />
+    <None Include="..\..\ADA-MKII-Server\appsettings.json" Link="server-appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

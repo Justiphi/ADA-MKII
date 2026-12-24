@@ -1,0 +1,69 @@
+@using ADA_MKII_Core.Alerts
+@using ADA_MKII_Core.Client
+@using ADA_MKII_Core.Contracts
+@implements IDisposable
+@inject AlertWatch Watch
+@inject TimeProvider Clock
+
+<section class="dash-card">
+    <header class="dash-card-head">
+        <h2>Timers and alarms</h2>
+    </header>
+
+    @if (Upcoming.Count == 0)
+    {
+        <p class="dash-empty">None set. Ask ADA to wake you at seven, or to time the pasta.</p>
+    }
+    else
+    {
+        <ul class="dash-list">
+            @foreach (var alarm in Upcoming)
+            {
+                <li class="dash-item" @key="alarm">
+                    <span class="dash-time">@Local(alarm.DueUtc).ToString("HH:mm", null)</span>
+                    <span class="dash-item-body">
+                        <span class="dash-item-title">@AlertText.Name(alarm, Watch.Zone)</span>
+                        <span class="dash-item-meta">
+                            @(alarm.Repeats ? AlertText.Days(alarm.Days) : Local(alarm.DueUtc).ToString("dddd d MMMM", null))
+                        </span>
+                    </span>
+                    <button type="button" class="alert-cancel" title="Remove" aria-label="@($"Remove {AlertText.Name(alarm, Watch.Zone)}")"
+                            @onclick="@(() => RemoveAsync(alarm))">×</button>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (_error is not null)
+    {
+        <p class="dash-error" role="alert">@_error</p>
+    }
+</section>
+
+@code {
+    private string? _error;
+
+    private List<AlarmDto> Upcoming => [.. Watch.Alarms.Where(a => a.DueUtc > Clock.GetUtcNow())];
+
+    protected override void OnInitialized() => Watch.Changed += OnChanged;
+
+    private async Task RemoveAsync(AlarmDto alarm)
+    {
+        _error = null;
+
+        try
+        {
+            await Watch.CancelAsync(alarm);
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            _error = "Not removed: the ADA server did not respond.";
+        }
+    }
+
+    private DateTimeOffset Local(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Watch.Zone);
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Watch.Changed -= OnChanged;
+}

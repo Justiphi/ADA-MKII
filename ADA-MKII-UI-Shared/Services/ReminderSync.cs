@@ -1,5 +1,7 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Alerts;
 using ADA_MKII_Core.Client;
+using ADA_MKII_Core.Contracts;
 
 namespace ADA_MKII_UI_Shared.Services;
 
@@ -20,6 +22,7 @@ namespace ADA_MKII_UI_Shared.Services;
 /// </summary>
 public sealed class ReminderSync(
     ICalendarStore calendar,
+    IAlarmStore alarms,
     IReminderScheduler scheduler,
     TimeProvider clock)
 {
@@ -68,7 +71,7 @@ public sealed class ReminderSync(
     /// clearing them. Returns false when nothing was changed.
     /// </summary>
     /// <remarks>
-    /// Call this after anything that changes the calendar, or the change gets no
+    /// Call this after anything that changes the calendar or the timers, or the change gets no
     /// reminder until the app is next started. Calls that overlap share one sync,
     /// which goes round again to pick up the later change: two running at once
     /// would each clear the reminders the other had just set. Callers are on the
@@ -101,7 +104,7 @@ public sealed class ReminderSync(
             await running;
         }
 
-        await scheduler.SyncAsync([], cancellationToken);
+        await scheduler.SyncAsync([], [], cancellationToken);
 
         ScheduledCount = 0;
         LastSyncedUtc = null;
@@ -119,6 +122,29 @@ public sealed class ReminderSync(
         while (_changedWhileRunning);
 
         return synced;
+    }
+
+    /// <summary>
+    /// Every time a timer or alarm will go off within the horizon. Isolated, so that
+    /// an app newer than its server loses the timers and not the calendar too.
+    /// </summary>
+    private async Task<IReadOnlyList<AlarmDto>> ListRingsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var set = await alarms.ListAsync(cancellationToken);
+
+            return
+            [
+                .. set.SelectMany(a => AlarmSchedule
+                    .Between(a, now, now.AddDays(HorizonDays))
+                    .Select(due => a with { DueUtc = due })),
+            ];
+        }
+        catch (AdaApiException)
+        {
+            return [];
+        }
     }
 
     private async Task<bool> SyncOnceAsync(CancellationToken cancellationToken)
@@ -139,6 +165,8 @@ public sealed class ReminderSync(
 
         try
         {
+            var rings = await ListRingsAsync(now, cancellationToken);
+
             var occurrences = await calendar.ListOccurrencesAsync(
                 now,
                 now.AddDays(HorizonDays),
@@ -151,7 +179,7 @@ public sealed class ReminderSync(
                 .Where(o => o.ReminderEnabled && o.StartsUtc > now)
                 .ToList();
 
-            ScheduledCount = await scheduler.SyncAsync(due, cancellationToken);
+            ScheduledCount = await scheduler.SyncAsync(due, rings, cancellationToken);
             LastSyncedUtc = now;
 
             return true;

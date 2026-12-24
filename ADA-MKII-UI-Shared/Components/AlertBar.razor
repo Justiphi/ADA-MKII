@@ -1,0 +1,215 @@
+@using ADA_MKII_Core.Alerts
+@using ADA_MKII_Core.Client
+@using ADA_MKII_Core.Contracts
+@using ADA_MKII_Core.Tools
+@using ADA_MKII_UI_Shared.Services
+@implements IDisposable
+@inject AlertWatch Watch
+@inject HandsFree HandsFree
+@inject SessionState Account
+@inject VoicePreferences Voice
+@inject TimeZoneState Zone
+@inject ReminderSync Reminders
+@inject TimeProvider Clock
+
+@* What is going off, what is counting down, and what ADA has just pointed out, on
+   every page. Being here is also what starts the watch; the watch itself carries on
+   whatever page is open. *@
+
+@if (Account.IsSignedIn && (Due.Count > 0 || Running.Count > 0 || Watch.Notices.Count > 0))
+{
+    <section class="alerts @(Mirror ? "alerts-mirror" : null)" aria-label="Timers and alerts">
+
+        @foreach (var alarm in Due)
+        {
+            <div class="alert-due" role="alert" @key="alarm">
+                <p class="alert-text">
+                    <strong>@AlertText.Name(alarm, Watch.Zone)</strong>
+                    <span>@(alarm.Kind switch { AlarmKind.Alarm => "went off", AlarmKind.Reminder => "due", _ => "ended" }) at @Time(alarm.DueUtc)</span>
+                </p>
+                @if (!Mirror)
+                {
+                    @if (Watch.IsSounding(alarm))
+                    {
+                        <button type="button" class="settings-back" @onclick="@(() => TryAsync(() => Watch.SnoozeAsync(alarm, Snooze.DefaultMinutes)))">
+                            Snooze @Snooze.DefaultMinutes min
+                        </button>
+                    }
+                    <button type="button" class="composer-button" @onclick="@(() => TryAsync(() => Watch.DismissAsync(alarm)))">
+                        @(Watch.IsSounding(alarm) ? "Stop" : "OK")
+                    </button>
+                }
+            </div>
+        }
+
+        @foreach (var notice in Watch.Notices)
+        {
+            <div class="alert-due" @key="notice">
+                <p class="alert-text">@notice.Text</p>
+                @if (!Mirror)
+                {
+                    <button type="button" class="settings-back" @onclick="@(() => Watch.PutAway(notice))">OK</button>
+                }
+            </div>
+        }
+
+        @if (Running.Count > 0)
+        {
+            <ul class="alert-timers">
+                @foreach (var alarm in Running)
+                {
+                    <li class="alert-timer" @key="alarm">
+                        <span>@AlertText.Name(alarm, Watch.Zone)</span>
+                        <span class="alert-left">@AlertText.Countdown(alarm.DueUtc - Clock.GetUtcNow())</span>
+                        @if (!Mirror)
+                        {
+                            <button type="button" class="alert-cancel" title="Cancel" aria-label="@($"Cancel {AlertText.Name(alarm, Watch.Zone)}")"
+                                    @onclick="@(() => TryAsync(() => Watch.CancelAsync(alarm)))">×</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (_error is not null)
+        {
+            <p class="handsfree-error" role="alert">@_error</p>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>For a display nobody can touch: larger, with nothing to press.</summary>
+    [Parameter]
+    public bool Mirror { get; set; }
+
+    private readonly CancellationTokenSource _closed = new();
+    private bool _starting;
+    private string? _error;
+
+    private List<AlarmDto> Due => [.. Watch.Alarms.Where(a => a.DueUtc <= Clock.GetUtcNow())];
+
+    /// <summary>Alarms for a clock time are on the home page instead: most of them are for tomorrow.</summary>
+    private List<AlarmDto> Running =>
+        [.. Watch.Alarms.Where(a => a.Kind != AlarmKind.Alarm && a.DueUtc > Clock.GetUtcNow())];
+
+    protected override void OnInitialized()
+    {
+        Watch.Changed += Refresh;
+        Watch.AlarmsChanged += OnAlarmsChanged;
+        HandsFree.Session.ToolUsed += OnToolUsed;
+        Account.Changed += OnAccountChanged;
+    }
+
+    /// <summary>Every render, not only the first: a restored sign-in arrives some time after that.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = CountDownAsync();
+        }
+
+        if (!Account.IsSignedIn || Watch.IsOn || _starting)
+        {
+            return;
+        }
+
+        _starting = true;
+
+        try
+        {
+            // First, so that somebody who turned voice off is not spoken to.
+            await Voice.LoadAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            // The timers matter more than the preference.
+        }
+
+        try
+        {
+            await Zone.EnsureResolvedAsync(CancellationToken.None);
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+
+        _starting = false;
+
+        // They may have signed out, or closed the page, while that was going on.
+        if (Account.IsSignedIn && !_closed.IsCancellationRequested)
+        {
+            Watch.Start(Zone.Id);
+        }
+    }
+
+    private async Task CountDownAsync()
+    {
+        using var second = new PeriodicTimer(TimeSpan.FromSeconds(1), Clock);
+
+        try
+        {
+            while (await second.WaitForNextTickAsync(_closed.Token))
+            {
+                if (Running.Count > 0)
+                {
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private async Task TryAsync(Func<Task> act)
+    {
+        _error = null;
+
+        try
+        {
+            await act();
+        }
+        catch (Exception ex) when (ex is AdaUnreachableException or AdaApiException)
+        {
+            _error = "The ADA server could not be told, so that was not saved.";
+        }
+    }
+
+    /// <summary>So the phone's own notification follows, and goes away once answered.</summary>
+    private void OnAlarmsChanged() => _ = InvokeAsync(() => Reminders.SyncAsync(CancellationToken.None));
+
+    private void OnToolUsed(string tool)
+    {
+        if (AlertTools.Changes(tool))
+        {
+            Watch.Refresh();
+        }
+    }
+
+    private void OnAccountChanged()
+    {
+        if (!Account.IsSignedIn)
+        {
+            _ = Watch.StopAsync();
+        }
+
+        Refresh();
+    }
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    private string Time(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Watch.Zone).ToString("HH:mm", null);
+
+    public void Dispose()
+    {
+        _closed.Cancel();
+        _closed.Dispose();
+        Watch.Changed -= Refresh;
+        Watch.AlarmsChanged -= OnAlarmsChanged;
+        HandsFree.Session.ToolUsed -= OnToolUsed;
+        Account.Changed -= OnAccountChanged;
+    }
+}

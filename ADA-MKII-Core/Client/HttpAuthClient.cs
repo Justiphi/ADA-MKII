@@ -39,6 +39,14 @@ public sealed class HttpAuthClient(HttpClient http, ISessionStore session)
 
     public async Task<AccountDto?> GetCurrentAsync(CancellationToken cancellationToken)
     {
+        // Without a token the answer is always nobody. Asking anyway left a newly
+        // installed phone at "cannot reach ADA", because it had not been told
+        // which server to use and could not get to the page that asks.
+        if (string.IsNullOrWhiteSpace(await Session.GetTokenAsync(cancellationToken)))
+        {
+            return null;
+        }
+
         using var response = await SendAsync(HttpMethod.Get, ApiRoutes.Auth.Me, null, cancellationToken);
 
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound)

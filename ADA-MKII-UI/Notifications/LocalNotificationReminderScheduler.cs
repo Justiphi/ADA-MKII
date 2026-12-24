@@ -1,4 +1,5 @@
 using ADA_MKII_Core.Abstractions;
+using ADA_MKII_Core.Alerts;
 using ADA_MKII_Core.Contracts;
 using Microsoft.Extensions.Logging;
 using Plugin.LocalNotification;
@@ -50,9 +51,11 @@ public sealed class LocalNotificationReminderScheduler(ILogger<LocalNotification
 
     public async Task<int> SyncAsync(
         IReadOnlyList<EventOccurrenceDto> occurrences,
+        IReadOnlyList<AlarmDto> alarms,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(occurrences);
+        ArgumentNullException.ThrowIfNull(alarms);
 
         if (!IsSupported)
         {
@@ -64,71 +67,105 @@ public sealed class LocalNotificationReminderScheduler(ILogger<LocalNotification
         // could not be found again to remove individually.
         LocalNotificationCenter.Current.CancelAll();
 
-        var scheduled = 0;
+        var exact = CanBeExact();
+        var now = DateTimeOffset.UtcNow;
 
-        foreach (var occurrence in occurrences.OrderBy(o => o.StartsUtc).Take(MaxPending))
+        // A reminder whose lead time has already passed would fire instantly and
+        // look like a bug. The event itself is still ahead, so this is ordinary for
+        // anything starting within the next few minutes.
+        var pending = occurrences.Select(o => (At: o.StartsUtc.AddMinutes(-o.ReminderMinutesBefore), Request: For(o, exact)))
+            .Concat(alarms.Select(a => (At: a.DueUtc, Request: For(a, exact))))
+            .Where(p => p.At > now)
+            .OrderBy(p => p.At)
+            .Take(MaxPending)
+            .ToList();
+
+        foreach (var (at, request) in pending)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var notifyAt = occurrence.StartsUtc.AddMinutes(-occurrence.ReminderMinutesBefore);
-
-            // A reminder whose lead time has already passed would fire instantly
-            // and look like a bug. The event itself is still ahead, so this is
-            // ordinary for anything starting within the next few minutes.
-            if (notifyAt <= DateTimeOffset.UtcNow)
-            {
-                continue;
-            }
-
-            var request = new NotificationRequest
-            {
-                NotificationId = NotificationIdFor(occurrence),
-                Title = occurrence.Title,
-                Description = DescribeWhen(occurrence),
-                Schedule = new NotificationRequestSchedule
-                {
-                    // Local time, because that is what the scheduler expects and
-                    // what the device's own clock is set to.
-                    NotifyTime = notifyAt.LocalDateTime,
-                    Android = new AndroidScheduleOptions
-                    {
-                        // Must be set explicitly. The plugin's Default mode is
-                        // setExactAndAllowWhileIdle, which needs the restricted
-                        // SCHEDULE_EXACT_ALARM permission on Android 12+ - a
-                        // permission this app deliberately does not request, so
-                        // leaving the default would break delivery on any modern
-                        // phone. InexactAllowWhileIdle still fires during Doze,
-                        // and a calendar nudge a minute adrift is fine.
-                        ScheduleMode = AndroidScheduleMode.InexactAllowWhileIdle,
-                    },
-                },
-                Android = new AndroidOptions
-                {
-                    ChannelId = ReminderChannelId,
-                    LaunchAppWhenTapped = true,
-                },
-            };
+            // Local time, because that is what the scheduler expects and what the
+            // device's own clock is set to.
+            request.Schedule.NotifyTime = at.LocalDateTime;
 
             await LocalNotificationCenter.Current.Show(request);
-            scheduled++;
         }
 
-        ReminderLog.RemindersScheduled(logger, scheduled, occurrences.Count);
+        ReminderLog.RemindersScheduled(logger, pending.Count, occurrences.Count + alarms.Count);
 
-        return scheduled;
+        return pending.Count;
+    }
+
+    private static NotificationRequest For(EventOccurrenceDto occurrence, bool exact) => new()
+    {
+        NotificationId = IdFor(occurrence.EventId, occurrence.StartsUtc),
+        Title = occurrence.Title,
+        Description = DescribeWhen(occurrence),
+        Schedule = new NotificationRequestSchedule
+        {
+            Android = new AndroidScheduleOptions
+            {
+                ScheduleMode = exact ? AndroidScheduleMode.ExactAllowWhileIdle : AndroidScheduleMode.InexactAllowWhileIdle,
+            },
+        },
+        Android = new AndroidOptions
+        {
+            ChannelId = ReminderChannelId,
+            LaunchAppWhenTapped = true,
+        },
+    };
+
+    private static NotificationRequest For(AlarmDto alarm, bool exact) => new()
+    {
+        NotificationId = IdFor(alarm.Id, alarm.DueUtc),
+        Title = AlertText.Name(alarm, TimeZoneInfo.Local),
+        Description = alarm.Kind == AlarmKind.Timer ? "Time is up." : alarm.DueUtc.ToLocalTime().ToString("HH:mm", null),
+        CategoryType = NotificationCategoryType.Alarm,
+        Schedule = new NotificationRequestSchedule
+        {
+            Android = new AndroidScheduleOptions
+            {
+                // The one kind that is never held back to save battery, however long
+                // the phone has been lying still.
+                ScheduleMode = exact ? AndroidScheduleMode.AlarmClock : AndroidScheduleMode.InexactAllowWhileIdle,
+            },
+        },
+        Android = new AndroidOptions
+        {
+            ChannelId = AlarmChannelId,
+            LaunchAppWhenTapped = true,
+        },
+    };
+
+    /// <summary>
+    /// Whether Android will honour an exact time. Checked, because asking for one
+    /// without permission throws, and Android 12 lets the user take it away. Late
+    /// is better than never.
+    /// </summary>
+    private static bool CanBeExact()
+    {
+#if ANDROID
+        return !OperatingSystem.IsAndroidVersionAtLeast(31)
+            || (Android.App.Application.Context.GetSystemService(Android.Content.Context.AlarmService)
+                as Android.App.AlarmManager)?.CanScheduleExactAlarms() == true;
+#else
+        return true;
+#endif
     }
 
     /// <summary>The channel reminders are delivered on. Created at startup.</summary>
     public const string ReminderChannelId = "ada_reminders";
 
+    /// <summary>Timers and alarms, apart so that they can be made louder than reminders, or left on alone.</summary>
+    public const string AlarmChannelId = "ada_alarms";
+
     /// <summary>
     /// A stable id per occurrence, so a re-sync that produces the same reminder
     /// replaces it rather than stacking a duplicate. Series id and start
-    /// together are what identify an occurrence; the modulo keeps it inside the
+    /// together are what identify an occurrence; the mask keeps it inside the
     /// positive int range the platform requires.
     /// </summary>
-    private static int NotificationIdFor(EventOccurrenceDto occurrence) =>
-        Math.Abs(HashCode.Combine(occurrence.EventId, occurrence.StartsUtc)) % int.MaxValue;
+    private static int IdFor(Guid series, DateTimeOffset at) => HashCode.Combine(series, at) & int.MaxValue;
 
     private static string DescribeWhen(EventOccurrenceDto occurrence)
     {

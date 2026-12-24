@@ -17,7 +17,7 @@ namespace ADA_MKII_Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -55,6 +55,42 @@ namespace ADA_MKII_Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Accounts");
+                });
+
+            modelBuilder.Entity("ADA_MKII_Data.Entities.AlarmEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("DueUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TimeZoneId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "DueUtc");
+
+                    b.ToTable("Alarms");
                 });
 
             modelBuilder.Entity("ADA_MKII_Data.Entities.CalendarEventEntity", b =>
@@ -166,6 +202,48 @@ namespace ADA_MKII_Data.Migrations
                         .IsDescending(false, true);
 
                     b.ToTable("Conversations");
+                });
+
+            modelBuilder.Entity("ADA_MKII_Data.Entities.DesignEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("PartCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PartsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("UndoJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "UpdatedUtc")
+                        .IsDescending(false, true);
+
+                    b.ToTable("Designs");
                 });
 
             modelBuilder.Entity("ADA_MKII_Data.Entities.DeviceTokenEntity", b =>
@@ -324,6 +402,17 @@ namespace ADA_MKII_Data.Migrations
                     b.ToTable("Settings");
                 });
 
+            modelBuilder.Entity("ADA_MKII_Data.Entities.AlarmEntity", b =>
+                {
+                    b.HasOne("ADA_MKII_Data.Entities.AccountEntity", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
             modelBuilder.Entity("ADA_MKII_Data.Entities.CalendarEventEntity", b =>
                 {
                     b.HasOne("ADA_MKII_Data.Entities.AccountEntity", "Account")
@@ -350,6 +439,17 @@ namespace ADA_MKII_Data.Migrations
                 {
                     b.HasOne("ADA_MKII_Data.Entities.AccountEntity", "Account")
                         .WithMany("Conversations")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("ADA_MKII_Data.Entities.DesignEntity", b =>
+                {
+                    b.HasOne("ADA_MKII_Data.Entities.AccountEntity", "Account")
+                        .WithMany()
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
