@@ -88,6 +88,9 @@
 	<PropertyGroup>
 		<RokidServer>https://maven.rokid.com/repository/maven-public/com/rokid/cxr</RokidServer>
 		<RokidCache>$(MSBuildThisFileDirectory)obj/rokid/</RokidCache>
+
+		<!-- RokidLink's private callback classes cannot be bound, because the kit itself is not. Nothing needs them to be. -->
+		<MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);BG8605;BG8606</MSBuildWarningsAsMessages>
 	</PropertyGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
