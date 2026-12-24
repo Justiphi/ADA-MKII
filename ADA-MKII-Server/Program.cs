@@ -12,6 +12,13 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// An installed server keeps its connection string and keys outside the program
+// folder, in a file that ADA Setup writes and that updates leave alone.
+if (builder.Configuration["Ada:SettingsFile"] is { Length: > 0 } settingsFile)
+{
+    builder.Configuration.AddJsonFile(settingsFile, optional: false, reloadOnChange: false);
+}
+
 // Structured logging. Message bodies, passwords and tokens are never logged.
 builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
@@ -101,6 +108,7 @@ app.MapCalendarEndpoints();
 app.MapWeatherEndpoints();
 app.MapBriefingEndpoints();
 app.MapPcEndpoints();
+app.MapPhoneEndpoints(builder.Configuration["Ada:Phone:AppPath"]);
 
 // Migrations are NOT applied here: run them as a deliberate deploy step.
 // Accounts are NOT seeded here either - ADA-MKII-DataManager is the only way to

@@ -12,6 +12,17 @@ public static class ApiRoutes
     /// <summary>Streams a conversational turn as server-sent events.</summary>
     public const string Chat = "/api/chat";
 
+    /// <summary>
+    /// Where a phone gets the ADA app and this server's address. Present only on a
+    /// server that was given an app to hand out.
+    /// </summary>
+    public static class Phone
+    {
+        public const string Page = "/phone";
+
+        public const string App = "/phone/ADA.apk";
+    }
+
     public static class Auth
     {
         /// <summary>Exchanges a username and password for a bearer token. Anonymous.</summary>

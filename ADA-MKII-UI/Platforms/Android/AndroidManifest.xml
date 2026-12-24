@@ -4,7 +4,8 @@
 		Rokid's kit asks for Android 9. RokidGlasses does not touch it below Android 12.
 		The target has to be stated once this element exists: left out, it drops to
 		the kit's 28, which changes how permissions and background work behave. Keep
-		it level with the Android version being built against.
+		it level with the Android version being built against. A build without the kit
+		has nothing to override, which is harmless.
 	-->
 	<uses-sdk android:targetSdkVersion="36" tools:overrideLibrary="com.rokid.cxr.link, com.rokid.cxr" />
 

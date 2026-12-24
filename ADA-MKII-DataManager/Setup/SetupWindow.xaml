@@ -1,0 +1,271 @@
+<Window x:Class="ADA_MKII_DataManager.Setup.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ADA Setup" Width="860" Height="640" MinWidth="760" MinHeight="560"
+        Background="#071019" Foreground="#E6F2F8" FontSize="14"
+        WindowStartupLocation="CenterScreen">
+
+  <!-- Colours match the ones in the shared stylesheet. -->
+  <Window.Resources>
+    <SolidColorBrush x:Key="Text" Color="#E6F2F8" />
+    <SolidColorBrush x:Key="Muted" Color="#85A3B4" />
+    <SolidColorBrush x:Key="Surface" Color="#0D1C29" />
+    <SolidColorBrush x:Key="Line" Color="#24404F" />
+    <SolidColorBrush x:Key="Accent" Color="#7FD4F5" />
+
+    <Style x:Key="Heading" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+    <Style x:Key="Body" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LineHeight" Value="21" />
+      <Setter Property="Margin" Value="0,0,0,14" />
+    </Style>
+    <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style TargetType="Label">
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="Padding" Value="0,0,0,4" />
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Padding" Value="8,7" />
+      <Setter Property="Margin" Value="0,0,0,14" />
+      <Setter Property="Background" Value="{StaticResource Surface}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="CaretBrush" Value="{StaticResource Text}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+    </Style>
+    <Style TargetType="PasswordBox">
+      <Setter Property="Padding" Value="8,7" />
+      <Setter Property="Margin" Value="0,0,0,14" />
+      <Setter Property="Background" Value="{StaticResource Surface}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="CaretBrush" Value="{StaticResource Text}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style TargetType="Hyperlink">
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style x:Key="Secondary" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="Margin" Value="0,0,10,0" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Edge" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource Accent}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource Text}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Edge" Property="Opacity" Value="0.45" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Secondary}">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="#071019" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="Step" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Edge" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="Transparent"
+                    CornerRadius="5" Padding="12,9" Margin="0,0,0,4">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource Accent}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Edge" Property="Opacity" Value="0.6" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="210" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <Border Background="{StaticResource Surface}" Padding="14,24">
+      <StackPanel>
+        <TextBlock Text="ADA" FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="12,0,0,22" />
+        <Button x:Name="ServerStep" Style="{StaticResource Step}" Click="OnStepClick" />
+        <Button x:Name="AccountStep" Style="{StaticResource Step}" Click="OnStepClick" />
+        <Button x:Name="AiStep" Style="{StaticResource Step}" Click="OnStepClick" />
+        <Button x:Name="PhoneStep" Style="{StaticResource Step}" Click="OnStepClick" />
+        <Button x:Name="DoneStep" Style="{StaticResource Step}" Click="OnStepClick" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Column="1" Margin="32,28,32,24">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid>
+
+          <StackPanel x:Name="ServerPage">
+            <TextBlock Style="{StaticResource Heading}" Text="Set up this PC" />
+            <TextBlock Style="{StaticResource Body}"
+                       Text="ADA lives on this PC. Your conversations, notes and calendar stay here, in a database that only your Windows account can open." />
+            <TextBlock x:Name="ServerExplanation" Style="{StaticResource Body}">
+              <Run Text="The database is Microsoft SQL Server LocalDB, which is free. Setup downloads it from Microsoft (about 60 MB) and Windows asks for permission once. Continuing accepts" />
+              <Hyperlink NavigateUri="https://aka.ms/useterms" RequestNavigate="OnLink">Microsoft's licence terms</Hyperlink><Run Text="." />
+            </TextBlock>
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="ADA starts by herself whenever you sign in to Windows." />
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="ServerButton" Style="{StaticResource Primary}" Content="Set up this PC" Click="OnServer" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="DrivePage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="Your drive needs one Windows setting" />
+            <TextBlock Style="{StaticResource Body}"
+                       Text="This PC has a newer kind of drive that SQL Server cannot use until Windows reports it in the older format. Microsoft's fix is one setting. It changes nothing stored on the drive, and works after a restart." />
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="Windows asks for permission once more. This window opens again by itself after you restart." />
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="DriveButton" Style="{StaticResource Primary}" Content="Change the setting" Click="OnFixDrive" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="AccountPage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="Create your account" />
+            <TextBlock x:Name="AccountExplanation" Style="{StaticResource Body}"
+                       Text="You sign in with this on your phone and on this PC. It exists only here, so there is no reset by email." />
+            <Label Content="Your name" Target="{Binding ElementName=DisplayName}" />
+            <TextBox x:Name="DisplayName" />
+            <Label Content="Username" Target="{Binding ElementName=Username}" />
+            <TextBox x:Name="Username" />
+            <Label Content="Password, at least 8 characters" Target="{Binding ElementName=Password}" />
+            <PasswordBox x:Name="Password" />
+            <Label Content="Password again" Target="{Binding ElementName=PasswordAgain}" />
+            <PasswordBox x:Name="PasswordAgain" />
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="AccountButton" Style="{StaticResource Primary}" Content="Create account" Click="OnCreateAccount" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="AiPage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="Choose who does the thinking" />
+            <TextBlock Style="{StaticResource Body}"
+                       Text="ADA uses an AI service to understand and answer you. What you say to her is sent to the one you choose here." />
+            <StackPanel x:Name="Providers" Margin="0,0,0,8" />
+            <StackPanel x:Name="KeyFields">
+              <TextBlock Style="{StaticResource Body}">
+                <Hyperlink x:Name="KeyLink" RequestNavigate="OnLink"><Run x:Name="KeyLinkText" /></Hyperlink><Run Text=", then paste it here. It is stored only on this PC." />
+              </TextBlock>
+              <Label Content="Key" Target="{Binding ElementName=ApiKey}" />
+              <PasswordBox x:Name="ApiKey" />
+            </StackPanel>
+            <StackPanel x:Name="ModelFields" Visibility="Collapsed">
+              <Label Content="Model" Target="{Binding ElementName=Model}" />
+              <ComboBox x:Name="Model" IsEditable="True" Padding="8,7" Margin="0,0,0,14" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="AiButton" Style="{StaticResource Primary}" Content="Connect" Click="OnConnectAi" />
+              <Button x:Name="SkipAiButton" Style="{StaticResource Secondary}" Content="Do this later" Click="OnSkipAi" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PhonePage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="Connect your phone" />
+            <StackPanel x:Name="PhoneConnect">
+              <TextBlock Style="{StaticResource Body}">
+                <Run Text="Tailscale gives your phone a private connection to this PC, at home or away. It is free for personal use, and nothing is opened to the internet. Setup installs it, and your browser opens for you to sign in and to allow sharing." />
+              </TextBlock>
+              <TextBlock Style="{StaticResource Hint}"
+                         Text="Its sign-in page may ask what you want to share. The setting it switches on is HTTPS for your own devices." />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="PhoneButton" Style="{StaticResource Primary}" Content="Connect" Click="OnConnectPhone" />
+                <Button x:Name="SkipPhoneButton" Style="{StaticResource Secondary}" Content="Do this later" Click="OnSkipPhone" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="PhoneReady" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Body}">
+                <Run Text="1. On your Android phone, install Tailscale from the Play Store. Sign in with the same account and switch it on." />
+                <LineBreak />
+                <Run Text="2. Scan this with the phone's camera. The page that opens has the ADA app." />
+              </TextBlock>
+              <Border Background="White" CornerRadius="6" Padding="8" HorizontalAlignment="Left" Margin="0,0,0,10">
+                <Image x:Name="PhoneCode" Width="190" Height="190" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                       AutomationProperties.Name="Code that opens ADA's page on your phone" />
+              </Border>
+              <TextBox x:Name="PhoneAddress" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="PhoneDoneButton" Style="{StaticResource Primary}" Content="Next" Click="OnPhoneDone" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="DonePage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="ADA is running" />
+            <TextBlock x:Name="Summary" Style="{StaticResource Body}" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,22">
+              <Button x:Name="OpenAppButton" Style="{StaticResource Primary}" Content="Open ADA on this PC" Click="OnOpenApp" />
+              <Button x:Name="CompanionButton" Style="{StaticResource Secondary}" Content="Let ADA use this PC" Click="OnOpenCompanion" />
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="&quot;Let ADA use this PC&quot; is optional. It lets you ask her to open apps, find files and control the volume. You choose what she may do." />
+            <CheckBox x:Name="StayAwake" Content="Keep this PC awake while it is plugged in" Click="OnStayAwake" Margin="0,0,0,6" />
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="Your phone cannot reach ADA while this PC is asleep." />
+            <TextBlock Style="{StaticResource Hint}">
+              <Run Text="To update ADA later, run the" />
+              <Hyperlink NavigateUri="https://github.com/Justiphi/ADA-MKII/releases/latest" RequestNavigate="OnLink">newest installer</Hyperlink>
+              <Run Text="over this one. Everything you have told her is kept." />
+            </TextBlock>
+          </StackPanel>
+
+        </Grid>
+      </ScrollViewer>
+
+      <StackPanel Grid.Row="1" Margin="0,14,0,0">
+        <ProgressBar x:Name="Busy" Height="3" IsIndeterminate="True" Visibility="Hidden"
+                     Background="{StaticResource Surface}" Foreground="{StaticResource Accent}" BorderThickness="0" />
+        <TextBlock x:Name="Status" TextWrapping="Wrap" MinHeight="40" Margin="0,10,0,0"
+                   AutomationProperties.LiveSetting="Assertive" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

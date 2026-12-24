@@ -14,6 +14,12 @@ public sealed class AssistantOptions
     [Required]
     public string Model { get; set; } = "gpt-4o-mini";
 
+    /// <summary>
+    /// Name of the provider that answers accounts which have not chosen one. Blank
+    /// means the backend configured under Ada:OpenAI. Each account's own choice wins.
+    /// </summary>
+    public string? Provider { get; set; }
+
     [Required]
     public string SystemPrompt { get; set; } =
         """

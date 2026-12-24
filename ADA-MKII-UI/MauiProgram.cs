@@ -3,7 +3,9 @@ using ADA_MKII_Core.Client;
 using ADA_MKII_Core.Glasses;
 using ADA_MKII_Core.Speech;
 using ADA_MKII_UI.Auth;
+#if ROKID
 using ADA_MKII_UI.Glasses;
+#endif
 using ADA_MKII_UI.Notifications;
 using ADA_MKII_UI.Speech;
 using ADA_MKII_UI_Shared;
@@ -60,7 +62,7 @@ public static class MauiProgram
         // Recognition: microphone + engine, composed by Core. Swapping Whisper for
         // Azure Speech later means changing this one registration - nothing above
         // ISpeechRecognitionEngine knows which engine is in use.
-#if ANDROID
+#if ROKID
         // Rokid glasses, whose microphone takes over from the phone's while worn.
         builder.Services.AddSingleton<IGlasses, RokidGlasses>();
         builder.Services.AddSingleton<MauiMicrophone>();

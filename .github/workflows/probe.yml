@@ -2,36 +2,64 @@ name: Probe (temporary)
 on:
   push:
     branches: [claude/project-thread-y4url8]
-    paths: ['.github/workflows/probe.yml']
 permissions:
   contents: read
+env:
+  VERSION: 0.1.1
 jobs:
-  probe:
+  key:
     runs-on: windows-latest
-    timeout-minutes: 15
     steps:
-      - shell: pwsh
-        continue-on-error: true
+      - uses: actions/checkout@v4
+      - shell: powershell
         run: |
-          $u='https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SqlLocalDB.msi'
-          Invoke-WebRequest $u -OutFile l22.msi
-          Invoke-WebRequest 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SqlLocalDB.msi' -OutFile l25.msi
-          foreach ($f in 'l22.msi','l25.msi') { Get-Item $f | % Length; (Get-FileHash $f).Hash; Get-AuthenticodeSignature $f | fl Status,SignerCertificate }
-          reg query "HKLM\SOFTWARE\Microsoft\Microsoft SQL Server Local DB\Installed Versions" /s
-          Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* | ? DisplayName -match 'LocalDB|WebView' | fl DisplayName,DisplayVersion,PSChildName
-          fsutil fsinfo sectorinfo C:
-          (Get-Process -Id $PID).SessionId; whoami /groups | findstr Label
-          query session
-          dir "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-      - shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          winget --version
-          choco install tailscale -y --no-progress | Select-Object -Last 5
-          $t='C:\Program Files\Tailscale\tailscale.exe'
-          Start-Sleep 5
-          '--- status'; & $t status --json; "exit $LASTEXITCODE"
-          '--- serve'; $p=Start-Process $t 'serve --bg 5100' -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt; if(-not $p.WaitForExit(20000)){'still running'; $p.Kill()}; gc o.txt,e.txt
-          '--- login'; $p=Start-Process $t 'login --timeout 20s' -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt; if(-not $p.WaitForExit(30000)){'still running'; $p.Kill()}; (gc o.txt,e.txt) -replace 'https://login.tailscale.com/a/\w+','URL'
-          '--- serve status'; & $t serve status --json
+          ./deploy/windows/New-PhoneAppKey.ps1 -Path $PWD\key.txt
+          (Get-Clipboard).Length
+      - uses: actions/upload-artifact@v4
+        with: { name: throwaway-key, path: key.txt, retention-days: 1 }
+  glasses:
+    needs: key
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: throwaway-key }
+      - id: k
+        run: echo "key=$(cat key.txt)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/phone-app
+        with: { glasses: "true", signing-key: "${{ steps.k.outputs.key }}" }
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/phone-app
+        with: { runtimes: android-x64 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          cat > drive.sh <<'S'
+          set -x
+          adb install ADA.apk
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.VIEW -d "'ada://connect?address=https%3A%2F%2Fmy-pc.tail1234.ts.net'"
+          sleep 40
+          adb exec-out screencap -p > 1-cold.png
+          adb shell am start -W -a android.intent.action.VIEW -d "'ada://connect?address=https%3A%2F%2Fsecond.tail1234.ts.net'"
+          sleep 6
+          adb exec-out screencap -p > 2-warm.png
+          adb shell uiautomator dump /sdcard/u.xml; adb pull /sdcard/u.xml
+          adb shell pidof io.github.justiphi.ada
+          adb logcat -d | grep -iE "AndroidRuntime|monodroid|mono-rt|FATAL|DOTNET" | tail -60 > log.txt
+          adb shell dumpsys package io.github.justiphi.ada | grep -E "versionCode|versionName"
+          S
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          script: bash drive.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: emulator, path: "*.png\nlog.txt\nu.xml", retention-days: 3 }

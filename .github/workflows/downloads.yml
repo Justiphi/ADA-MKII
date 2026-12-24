@@ -1,0 +1,144 @@
+name: Downloads
+
+# Builds what people install: ADA-Setup.exe for Windows and ADA.apk for Android,
+# neither of which needs developer tools. Every change to main becomes a release:
+# https://github.com/Justiphi/ADA-MKII/releases/latest
+#
+# This repository is public, so everything here can be downloaded by anyone. No
+# key goes into a download, and Rokid's kit, which has no licence to pass it on,
+# goes only into a draft release that the repository's owner alone can see.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/downloads.yml
+      - .github/actions/phone-app/**
+      - deploy/windows/**
+      - ADA-MKII-DataManager/**
+      - ADA-MKII-Server/**
+      - ADA-MKII-UI/**
+      - Directory.*.props
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: downloads-${{ github.ref }}
+  # A release is not abandoned halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/phone-app
+        with:
+          signing-key: ${{ secrets.ANDROID_SIGNING_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone
+          path: ADA.apk
+          retention-days: 7
+
+  windows:
+    needs: phone
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install the MAUI workload
+        run: dotnet workload install maui-windows
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone
+          path: phone
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./deploy/windows/build.ps1 -PhoneApp phone/ADA.apk -Version $env:VERSION
+
+      - name: Install it and use it
+        shell: pwsh
+        timeout-minutes: 15
+        run: ./deploy/windows/test-installer.ps1 -Installer ./ADA-Setup.exe
+
+      - name: Keep the screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            screenshots
+            install.log
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: ADA-Setup.exe
+          retention-days: 7
+          compression-level: 0
+
+  release:
+    if: ${{ github.event_name == 'push' }}
+    needs: [phone, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{phone,windows}"
+          merge-multiple: true
+
+      - name: Publish the release
+        run: |
+          gh release create "v$VERSION" ADA-Setup.exe ADA.apk \
+            --target "$GITHUB_SHA" --title "ADA $VERSION" --generate-notes \
+            --notes "Run **ADA-Setup.exe** on your Windows PC. It installs ADA, or updates her, and then shows a code that puts the app on your phone. [Full guide](https://github.com/$GITHUB_REPOSITORY/blob/main/deploy/PC-AND-PHONE.md)"
+
+  # Rokid's kit may not be handed out, and a workflow's files can be downloaded by
+  # anyone signed in to GitHub. A draft release is the one place that only people
+  # who can write to this repository can see.
+  glasses:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/phone-app
+        with:
+          glasses: "true"
+          signing-key: ${{ secrets.ANDROID_SIGNING_KEY }}
+
+      - name: Replace the draft
+        run: |
+          mv ADA.apk ADA-with-glasses.apk
+          gh release delete glasses --yes || echo "There was none yet."
+          gh release create glasses ADA-with-glasses.apk --draft --title "ADA for Rokid glasses (private)" \
+            --notes "Version $VERSION. Keep this a draft: it contains Rokid's kit, which has no licence to be passed on."

@@ -84,7 +84,13 @@ public sealed class AssistantPipeline(
         // A provider the operator has since removed is refused rather than quietly
         // replaced: falling back would send this conversation to a company the
         // user did not choose.
-        var chosen = await ResolveAsync(SettingKeys.Provider, string.Empty, cancellationToken);
+        //
+        // An address the user typed is a choice too, so the server's default
+        // provider only applies when there is neither.
+        var chosen = await ResolveAsync(
+            SettingKeys.Provider,
+            endpoint is null ? _defaults.Provider?.Trim() ?? string.Empty : string.Empty,
+            cancellationToken);
         LlmProviderDto? provider = null;
 
         if (chosen.Length > 0)
