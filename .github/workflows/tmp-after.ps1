@@ -4,6 +4,10 @@ Get-ChildItem screenshots/*.png | % {
   $i=[Drawing.Image]::FromFile($_.FullName); $w=900; $h=[int]($i.Height*$w/$i.Width)
   $b=[Drawing.Bitmap]::new($i,$w,$h); $m=[IO.MemoryStream]::new(); $b.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg)
   "IMG $($_.Name)"; [Convert]::ToBase64String($m.ToArray()) }
+"--- state after the test"
+Get-Process ADA-MKII-* -ErrorAction Ignore | % { "$($_.Name) $($_.Id) $($_.StartTime)" }
+Get-Content "$env:LOCALAPPDATA\ADA\logs\*.log" -Tail 60
+Get-WinEvent -FilterHashtable @{LogName='Application';Level=2;StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction Ignore | Select -First 5 | % Message
 "--- update from an older database"
 dotnet tool install --global dotnet-ef | Select -Last 1
 $env:ASPNETCORE_ENVIRONMENT='Development'

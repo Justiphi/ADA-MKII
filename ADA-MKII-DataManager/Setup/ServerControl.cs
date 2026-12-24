@@ -46,11 +46,12 @@ public static class ServerControl
         }
     }
 
-    /// <summary>Starts the server and waits until it answers. Does nothing if it is already running.</summary>
+    /// <summary>Starts the server unless it is already running, and waits until it answers.</summary>
     public static async Task StartAsync(CancellationToken cancellationToken)
     {
         if (IsRunning(Installation.ServerProgram))
         {
+            await WaitUntilAnsweringAsync(() => IsRunning(Installation.ServerProgram), cancellationToken);
             return;
         }
 
@@ -77,6 +78,11 @@ public static class ServerControl
         start.Environment["DOTNET_ENVIRONMENT"] = "Production";
 
         using var process = Process.Start(start) ?? throw new SetupException("The ADA server did not start.");
+        await WaitUntilAnsweringAsync(() => !process.HasExited, cancellationToken);
+    }
+
+    private static async Task WaitUntilAnsweringAsync(Func<bool> isRunning, CancellationToken cancellationToken)
+    {
         var clock = Stopwatch.StartNew();
 
         while (clock.Elapsed < StartTimeout)
@@ -86,7 +92,7 @@ public static class ServerControl
                 return;
             }
 
-            if (process.HasExited)
+            if (!isRunning())
             {
                 break;
             }
@@ -137,7 +143,10 @@ public static class ServerControl
         {
             using (process)
             {
-                found |= PathOf(process) is { } path && Same(path, program);
+                // Windows goes on listing a program for a moment after it has ended.
+                // Counting that one meant a restart stopped the server and then
+                // did not start it.
+                found |= PathOf(process) is { } path && Same(path, program) && !process.HasExited;
             }
         }
 
