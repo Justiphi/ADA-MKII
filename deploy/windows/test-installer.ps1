@@ -200,7 +200,9 @@ Assert 'the server starts with Windows' ($startup -eq "`"$setup`" --start-server
 Install-Ada
 Assert 'an update stops what was running' (-not (Get-Process 'ADA-MKII-*' -ErrorAction Ignore))
 
-Start-Process $setup '--start-server' -Wait
+# Not -Wait, which would also wait for the server that this starts.
+$starting = Start-Process $setup '--start-server' -PassThru
+Assert 'signing in to Windows starts the server' ($starting.WaitForExit(60000))
 Assert 'the server comes back by itself' ((Invoke-RestMethod "$server/health").status -eq 'ok')
 
 Start-Process $setup '--setup'
