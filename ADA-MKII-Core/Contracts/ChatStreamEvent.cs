@@ -17,6 +17,12 @@ public sealed record ChatRequest(Guid? ConversationId, string Message)
     /// short, plain and free of formatting.
     /// </summary>
     public bool IsSpoken { get; init; }
+
+    /// <summary>
+    /// Something to look at along with the message, which may then be blank. Sent
+    /// to the AI provider and not stored; see <see cref="Pictures.RecentPictures"/>.
+    /// </summary>
+    public Picture? Picture { get; init; }
 }
 
 /// <summary>

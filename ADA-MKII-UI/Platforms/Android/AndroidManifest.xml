@@ -42,6 +42,15 @@
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
 	<!--
+		Taking a photo to show ADA, through the phone's camera app. The storage
+		permission is only for Android 9 and older. A camera stays optional.
+	-->
+	<uses-permission android:name="android.permission.CAMERA" />
+	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+	<uses-feature android:name="android.hardware.camera" android:required="false" />
+	<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+	<!--
 		Package visibility. Without this, SpeechRecognizer silently finds no
 		service on API 30+ and recognition fails with no useful error. Kept even
 		though recognition currently runs through Whisper on-device, since a
@@ -50,6 +59,10 @@
 	<queries>
 		<intent>
 			<action android:name="android.speech.RecognitionService" />
+		</intent>
+
+		<intent>
+			<action android:name="android.media.action.IMAGE_CAPTURE" />
 		</intent>
 
 		<!-- Rokid's app, global and Chinese, through which ADA reaches the glasses. -->

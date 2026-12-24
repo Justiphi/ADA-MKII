@@ -56,7 +56,10 @@ public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options, IOptions<
                 BinaryData.FromString(tool.JsonSchema)));
         }
 
-        var stream = client.CompleteChatStreamingAsync(messages, chatOptions, cancellationToken);
+        var updates = client.CompleteChatStreamingAsync(messages, chatOptions, cancellationToken);
+        var stream = request.Messages.Any(m => m.Picture is not null)
+            ? ReportingRefusedPictures(updates, request.Model, cancellationToken)
+            : updates;
 
         // Tool call arguments arrive in fragments across many updates, keyed by
         // index rather than id - the id itself only turns up on the first
@@ -103,6 +106,57 @@ public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options, IOptions<
         {
             yield return new LlmDelta(null, ToolCalls: [.. pending.Values.Select(b => b.Build())]);
         }
+    }
+
+    /// <summary>
+    /// Turns "this model does not take images" into something that can be shown.
+    ///
+    /// There is no common way to ask beforehand, and each service words and
+    /// numbers the refusal differently. So this looks for a complaint about
+    /// images, or about content that is not a plain string, which is how
+    /// text-only services put it. Anything else is left to fail as usual.
+    /// </summary>
+    private static async IAsyncEnumerable<StreamingChatCompletionUpdate> ReportingRefusedPictures(
+        AsyncCollectionResult<StreamingChatCompletionUpdate> updates,
+        string model,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await using var source = updates.GetAsyncEnumerator(cancellationToken);
+
+        while (true)
+        {
+            try
+            {
+                if (!await source.MoveNextAsync())
+                {
+                    yield break;
+                }
+            }
+            catch (ClientResultException ex) when (IsAboutPictures(ex))
+            {
+                throw new PictureRefusedException(
+                    $"The AI model '{model}' did not accept the picture. It probably cannot see images. "
+                    + "Choose one that can in Settings.",
+                    ex);
+            }
+
+            yield return source.Current;
+        }
+    }
+
+    private static bool IsAboutPictures(ClientResultException ex)
+    {
+        // Sign-in, credit and rate-limit failures are never about the picture,
+        // whatever their wording.
+        if (ex.Status is 401 or 402 or 403 or 429)
+        {
+            return false;
+        }
+
+        var said = ex.Message + ex.GetRawResponse()?.Content;
+        string[] signs = ["image", "vision", "multimodal", "must be a string", "expected a string", "expected string"];
+
+        return signs.Any(s => said.Contains(s, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Reassembles one streamed tool call from its fragments.</summary>
@@ -209,6 +263,9 @@ public sealed class OpenAiLlmProvider(IOptions<OpenAiOptions> options, IOptions<
         // A tool result must name the call it answers, or the model cannot pair
         // the two and the request is rejected outright.
         ChatRole.Tool => new ToolChatMessage(message.ToolCallId, message.Content),
+        _ when message.Picture is { } picture => new UserChatMessage(
+            ChatMessageContentPart.CreateTextPart(message.Content),
+            ChatMessageContentPart.CreateImagePart(BinaryData.FromBytes(picture.Jpeg), Picture.MediaType)),
         _ => new UserChatMessage(message.Content),
     };
 

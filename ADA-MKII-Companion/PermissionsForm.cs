@@ -119,6 +119,7 @@ public sealed class PermissionsForm : Form
         PcActions.Media => "Play, pause and change volume",
         PcActions.FindFiles => "Search file names",
         PcActions.Lock => "Lock the PC",
+        PcActions.LookAtScreen => "Look at the screen",
         PcActions.OpenFile => "Open a file",
         PcActions.OpenWebsite => "Open a website",
         PcActions.Sleep => "Put the PC to sleep",

@@ -67,6 +67,7 @@
         </button>
     </div>
 
+    <div class="chat-scroll">
     <div class="chat-log" role="log" aria-live="polite">
         @if (_turns.Count == 0 && !_busy)
         {
@@ -84,6 +85,10 @@
         @foreach (var turn in _turns)
         {
             <div class="bubble @RoleClass(turn.Role)">
+                @if (turn.PictureUrl is { } pictureUrl)
+                {
+                    <img class="bubble-picture" src="@pictureUrl" alt="The picture you sent" />
+                }
                 <div class="bubble-body">@turn.Content@(turn.IsStreaming ? "▋" : string.Empty)</div>
                 @if (turn.ActiveTool is { } tool)
                 {
@@ -102,6 +107,16 @@
             <div class="chat-error" role="alert">@_error</div>
         }
     </div>
+    </div>
+
+    @if (_pictureUrl is not null)
+    {
+        <div class="composer-picture">
+            <img src="@_pictureUrl" alt="The picture to send" />
+            <span>Goes to your AI provider when you press Send.</span>
+            <button type="button" class="settings-back" @onclick="() => SetPicture(null)" disabled="@_busy">Remove</button>
+        </div>
+    }
 
     <form class="composer" @onsubmit="SendAsync" @onsubmit:preventDefault>
 
@@ -119,6 +134,8 @@
                 @(_voice == VoiceSessionState.Listening ? "■" : "🎤")
             </button>
         }
+
+        <PictureButtons Disabled="@_busy" OnPicture="SetPicture" OnProblem="@(problem => _error = problem)" />
 
         @* Enter is handled explicitly rather than relying on the form's implicit
            submission, which does not fire reliably here - and a chat UI where
@@ -138,7 +155,7 @@
         }
         else
         {
-            <button type="submit" class="composer-button" disabled="@string.IsNullOrWhiteSpace(_draft)">Send</button>
+            <button type="submit" class="composer-button" disabled="@(string.IsNullOrWhiteSpace(_draft) && _picture is null)">Send</button>
         }
     </form>
 
@@ -148,6 +165,8 @@
     private readonly List<ChatTurn> _turns = [];
 
     private string _draft = string.Empty;
+    private Picture? _picture;
+    private string? _pictureUrl;
     private bool _busy;
     private bool _ready;
     private bool _unreachable;
@@ -174,7 +193,41 @@
         "Do I need a coat?",
     ];
 
-    protected override Task OnInitializedAsync() => ConnectAsync();
+    protected override Task OnInitializedAsync()
+    {
+        PcRequests.Changed += OnPcRequestsChanged;
+        TakeScreenPicture();
+        return ConnectAsync();
+    }
+
+    private void OnPcRequestsChanged() => InvokeAsync(() =>
+    {
+        TakeScreenPicture();
+        StateHasChanged();
+    });
+
+    /// <summary>Picks up an approved picture of the PC's screen, with the question that led to it.</summary>
+    private void TakeScreenPicture()
+    {
+        if (PcRequests.TakePicture() is not { } picture)
+        {
+            return;
+        }
+
+        SetPicture(picture);
+
+        if (string.IsNullOrWhiteSpace(_draft))
+        {
+            _draft = _turns.LastOrDefault(t => t.Role == ChatRole.User)?.Content ?? string.Empty;
+        }
+    }
+
+    private void SetPicture(Picture? picture)
+    {
+        _picture = picture;
+        _pictureUrl = picture?.ToDataUrl();
+        _error = null;
+    }
 
     /// <summary>
     /// Asks the browser which zone it is in, once the page is live enough to run
@@ -268,6 +321,8 @@
         "get_briefing" => "Putting your briefing together…",
         WebTools.Search => "Searching the web…",
         WebTools.Read => "Reading the page…",
+        "look_again" => "Looking again…",
+        "pc_look_at_screen" => "Looking at your screen…",
         "pc_find_files" => "Looking on your PC…",
         _ when tool.StartsWith(PcTool.NamePrefix, StringComparison.Ordinal) => "Talking to your PC…",
         _ => $"Running {tool}…",
@@ -306,18 +361,21 @@
     private async Task SendAsync()
     {
         var message = _draft.Trim();
-        if (message.Length == 0 || _busy)
+        var picture = _picture;
+        var pictureUrl = _pictureUrl;
+
+        if ((message.Length == 0 && picture is null) || _busy)
         {
             return;
         }
 
         _draft = string.Empty;
-        _error = null;
+        SetPicture(null);
         _busy = true;
 
         // Show the user's message immediately rather than waiting for the round
         // trip: the server has already been told to persist it.
-        _turns.Add(new ChatTurn { Role = ChatRole.User, Content = message });
+        _turns.Add(new ChatTurn { Role = ChatRole.User, Content = message, PictureUrl = pictureUrl });
 
         var reply = new ChatTurn { Role = ChatRole.Assistant, IsStreaming = true };
         _turns.Add(reply);
@@ -331,7 +389,7 @@
         {
             // The zone travels with the turn: the server cannot work out where the
             // user is, and "remind me tomorrow at 3" depends entirely on it.
-            var chatRequest = new ChatRequest(_conversationId, message) { TimeZoneId = Zone.Id };
+            var chatRequest = new ChatRequest(_conversationId, message) { TimeZoneId = Zone.Id, Picture = picture };
 
             await foreach (var evt in Pipeline.RunAsync(chatRequest, _cts.Token))
             {
@@ -505,11 +563,13 @@
     {
         _turns.Clear();
         _conversationId = null;
-        _error = null;
+        SetPicture(null);
     }
 
     public async ValueTask DisposeAsync()
     {
+        PcRequests.Changed -= OnPcRequestsChanged;
+
         // Cancel in flight work so a closed tab stops the turn server-side
         // instead of streaming tokens nobody will read.
         if (_cts is not null)

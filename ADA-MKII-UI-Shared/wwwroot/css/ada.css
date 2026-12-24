@@ -425,10 +425,19 @@ textarea {
     cursor: default;
 }
 
-.chat-log {
+/* Reversed so that the browser itself keeps the newest message in view as the
+   reply grows, and stays put if the user scrolls up. It holds one child, so
+   nothing is actually shown out of order. */
+.chat-scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column-reverse;
+}
+
+.chat-log {
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -541,6 +550,80 @@ textarea {
 .composer-mic:disabled {
     opacity: 0.4;
     cursor: default;
+}
+
+/* A file input dressed as a button. The input itself is only visually hidden, so
+   the keyboard and screen readers still reach it. */
+.composer-file {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.composer-file input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.composer-file:focus-within {
+    outline: 2px solid var(--ada-accent);
+    outline-offset: -1px;
+}
+
+.composer-file.disabled {
+    opacity: 0.4;
+}
+
+.composer-picture {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--ada-muted);
+    font-size: 0.85rem;
+}
+
+.composer-picture img {
+    max-width: 9rem;
+    max-height: 6rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--ada-line);
+}
+
+.composer-picture span {
+    flex: 1;
+}
+
+.bubble-picture {
+    display: block;
+    max-width: 100%;
+    max-height: 18rem;
+    border-radius: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+/* On a phone, several of these would leave no room to see what is being typed,
+   so the text gets a row of its own above them. */
+@media (max-width: 30rem) {
+    .composer:has(.composer-mic ~ .composer-mic) {
+        flex-wrap: wrap;
+    }
+
+    .composer:has(.composer-mic ~ .composer-mic) .composer-input {
+        flex-basis: 100%;
+        order: -1;
+    }
+
+    .composer:has(.composer-mic ~ .composer-mic) .composer-button {
+        margin-left: auto;
+    }
+
+    .composer-mic {
+        min-height: 2.9rem;
+    }
 }
 
 /* Listening has to be unmistakable - a live microphone the user has forgotten

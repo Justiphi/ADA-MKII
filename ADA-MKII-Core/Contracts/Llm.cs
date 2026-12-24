@@ -33,6 +33,12 @@ public sealed record LlmMessage(ChatRole Role, string Content)
     /// The id has to match, or the model cannot pair a result with its request.
     /// </summary>
     public string? ToolCallId { get; init; }
+
+    /// <summary>
+    /// A picture that goes with the text. Only on <see cref="ChatRole.User"/>:
+    /// the OpenAI wire format accepts one nowhere else, tool results included.
+    /// </summary>
+    public Picture? Picture { get; init; }
 }
 
 /// <summary>Token accounting for a single turn. Persisted so spend is measurable.</summary>

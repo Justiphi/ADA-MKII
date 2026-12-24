@@ -43,7 +43,7 @@ public sealed class PcControlService(PcHub hub, ISettingsStore settings, IAccoun
 
         if (permission == PcAccess.Allow && !PcActions.AlwaysAsks(action))
         {
-            return await pc.SendAsync(action, argument, approved: false, cancellationToken);
+            return await SendAsync(pc, action, argument, approved: false, cancellationToken);
         }
 
         var prompt = Describe(action, argument, pc.Hello.MachineName);
@@ -52,7 +52,10 @@ public sealed class PcControlService(PcHub hub, ISettingsStore settings, IAccoun
             ? PcResult.Failure("Several requests are already waiting for the user. They need to answer those first.")
             : PcResult.Success(
                 $"NOT DONE YET. This needs the user's approval, and a prompt is on their screen now: \"{prompt}\" "
-                + "Tell them briefly that it is waiting for them. Do not say it has happened, and do not ask again.");
+                + "Tell them briefly that it is waiting for them. Do not say it has happened, and do not ask again."
+                + (action == PcActions.LookAtScreen
+                    ? " Once they approve, the picture appears in their chat for them to check and send to you."
+                    : string.Empty));
     }
 
     public async Task<PcResult> DecideAsync(Guid approvalId, bool approve, CancellationToken cancellationToken)
@@ -79,7 +82,30 @@ public sealed class PcControlService(PcHub hub, ISettingsStore settings, IAccoun
             return PcResult.Failure("That PC is no longer connected, so nothing was done.");
         }
 
-        return await pc.SendAsync(approval.Action, approval.Argument, approved: true, cancellationToken);
+        return await SendAsync(pc, approval.Action, approval.Argument, approved: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a command, and lets a picture through only from the one action that
+    /// is meant to return one.
+    /// </summary>
+    private static async Task<PcResult> SendAsync(
+        PcConnection pc,
+        string action,
+        string? argument,
+        bool approved,
+        CancellationToken cancellationToken)
+    {
+        var result = await pc.SendAsync(action, argument, approved, cancellationToken);
+
+        if (action != PcActions.LookAtScreen || !result.Ok)
+        {
+            return result with { Picture = null };
+        }
+
+        return Picture.IsAcceptable(result.Picture)
+            ? result
+            : PcResult.Failure($"{pc.Hello.MachineName} did not send back a usable picture.");
     }
 
     /// <summary>Absent means off: this is something the user opts in to.</summary>
@@ -96,6 +122,9 @@ public sealed class PcControlService(PcHub hub, ISettingsStore settings, IAccoun
         PcActions.Media => $"Press {argument?.Replace('_', ' ')} on {machine}?",
         PcActions.FindFiles => $"Search for files named \"{argument}\" on {machine}?",
         PcActions.Lock => $"Lock {machine}?",
+        PcActions.LookAtScreen when argument == PcScreenAreas.Window =>
+            $"Take a picture of the window in use on {machine}? You can check it before it is sent.",
+        PcActions.LookAtScreen => $"Take a picture of the screen on {machine}? You can check it before it is sent.",
         PcActions.OpenFile => $"Open the file {argument} on {machine}?",
         PcActions.OpenWebsite => $"Open {argument} on {machine}?",
         PcActions.Sleep => $"Put {machine} to sleep? ADA cannot wake it again.",

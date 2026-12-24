@@ -45,7 +45,12 @@ public sealed record CompanionSettings
             ["Desktop"] = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             ["Downloads"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
         },
-        Permissions = PcActions.All.ToDictionary(a => a, a => PcActions.AlwaysAsks(a) ? PcAccess.Ask : PcAccess.Allow),
+        Permissions = PcActions.All.ToDictionary(a => a, a => a switch
+        {
+            // A screen can show anything, so this waits to be switched on.
+            PcActions.LookAtScreen => PcAccess.Off,
+            _ => PcActions.AlwaysAsks(a) ? PcAccess.Ask : PcAccess.Allow,
+        }),
     };
 }
 

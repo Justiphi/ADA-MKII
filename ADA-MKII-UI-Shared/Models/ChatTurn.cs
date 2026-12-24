@@ -26,6 +26,12 @@ public sealed class ChatTurn
     /// <summary>Web pages the reply drew on. Not persisted.</summary>
     public IReadOnlyList<WebSource> Sources { get; set; } = [];
 
+    /// <summary>
+    /// The picture sent with this message, as a data URL. Kept as the finished
+    /// string because the page repaints on every word of a reply.
+    /// </summary>
+    public string? PictureUrl { get; init; }
+
     public int TokensIn { get; set; }
 
     public int TokensOut { get; set; }

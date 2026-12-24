@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Contracts;
+using ADA_MKII_Core.Pictures;
 using ADA_MKII_Core.Pipeline;
 using ADA_MKII_Core.Tools;
 using ADA_MKII_Core.Web;
@@ -15,6 +16,8 @@ namespace ADA_MKII_Core.Tests;
 /// <summary>What a model can still do once it has read something a stranger wrote.</summary>
 public sealed class WebLockTests
 {
+    private static readonly Picture Photo = new([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+
     private readonly Tool _search = new(WebTools.Search) { Result = Outside };
     private readonly Tool _read = new(WebTools.Read) { Result = Outside };
     private readonly Tool _delete = new("delete_note");
@@ -43,6 +46,33 @@ public sealed class WebLockTests
         _website.Calls.ShouldBe(0);
         _search.Calls.ShouldBe(1);
         _read.Calls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_photo_costs_the_model_the_web_too()
+    {
+        var model = new Model([WebTools.Search, WebTools.Read, "pc_open_website"]);
+
+        await Run(model, picture: Photo);
+
+        model.Offered[0].ShouldBeEmpty();
+        _search.Calls.ShouldBe(0);
+        _read.Calls.ShouldBe(0);
+        _website.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Web_text_and_a_picture_together_leave_nothing()
+    {
+        // Stands in for the tool that looks at the PC's screen.
+        _website.Result = ToolResult.Seen("The screen.", Photo);
+        var model = new Model([WebTools.Search, "pc_open_website"], [WebTools.Read, "delete_note"]);
+
+        await Run(model);
+
+        model.Offered[1].ShouldBeEmpty();
+        _read.Calls.ShouldBe(0);
+        _delete.Calls.ShouldBe(0);
     }
 
     [Fact]
@@ -134,20 +164,21 @@ public sealed class WebLockTests
 
     private static ChatMessageDto Said(ChatRole role, string text) => new(Guid.NewGuid(), Guid.Empty, role, text, default, 0, 0);
 
-    private async Task<List<ChatStreamEvent>> Run(Model model, AssistantTurnContext? turn = null, string message = "What is new?")
+    private async Task<List<ChatStreamEvent>> Run(Model model, AssistantTurnContext? turn = null, string message = "What is new?", Picture? picture = null)
     {
         var pipeline = new AssistantPipeline(
             model, _store, _store, _store, _store,
             new ToolRegistry([_search, _read, _delete, _website], NullLogger<ToolRegistry>.Instance),
             _store, _store,
             turn ?? new AssistantTurnContext(TimeProvider.System),
+            new RecentPictures(TimeProvider.System), _store,
             Options.Create(new AssistantOptions()),
             TimeProvider.System,
             NullLogger<AssistantPipeline>.Instance);
 
         var events = new List<ChatStreamEvent>();
 
-        await foreach (var evt in pipeline.RunAsync(new ChatRequest(Guid.Empty, message), CancellationToken.None))
+        await foreach (var evt in pipeline.RunAsync(new ChatRequest(Guid.Empty, message) { Picture = picture }, CancellationToken.None))
         {
             events.Add(evt);
         }
@@ -194,9 +225,13 @@ public sealed class WebLockTests
     }
 
     /// <summary>Everything else a turn needs, in memory.</summary>
-    private sealed class Store : ILlmProviderCatalog, IConversationStore, ISettingsStore, IUsageStore, IWebSearchCatalog, IMemoryStore
+    private sealed class Store : IAccountContext, ILlmProviderCatalog, IConversationStore, ISettingsStore, IUsageStore, IWebSearchCatalog, IMemoryStore
     {
         public Dictionary<string, string> Settings { get; } = new() { [SettingKeys.PcControlEnabled] = "true" };
+
+        public Guid AccountId { get; } = Guid.NewGuid();
+
+        public bool IsAuthenticated => true;
 
         public List<ChatMessageDto> History { get; } = [];
 

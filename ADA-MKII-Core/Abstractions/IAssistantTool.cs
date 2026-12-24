@@ -24,6 +24,13 @@ public sealed record ToolResult(bool Ok, string Content)
     /// <summary>Pages to show the user beside the answer.</summary>
     public IReadOnlyList<WebSource> Sources { get; init; } = [];
 
+    /// <summary>Something for the model to look at, as well as read.</summary>
+    public Picture? Picture { get; init; }
+
+    /// <summary>A picture always counts as from outside: anything can be written in one.</summary>
+    public static ToolResult Seen(string content, Picture picture) =>
+        new(true, content) { Picture = picture, IsFromOutside = true };
+
     public static ToolResult Success(string content) => new(true, content);
 
     public static ToolResult Failure(string reason) => new(false, reason);

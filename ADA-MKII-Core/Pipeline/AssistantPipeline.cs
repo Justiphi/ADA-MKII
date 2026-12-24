@@ -4,6 +4,7 @@ using System.Text;
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Contracts;
 using ADA_MKII_Core.Logging;
+using ADA_MKII_Core.Pictures;
 using ADA_MKII_Core.Tools;
 using ADA_MKII_Core.Web;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,8 @@ public sealed class AssistantPipeline(
     IWebSearchCatalog searches,
     IMemoryStore memories,
     AssistantTurnContext turn,
+    RecentPictures pictures,
+    IAccountContext account,
     IOptions<AssistantOptions> options,
     TimeProvider clock,
     ILogger<AssistantPipeline> logger) : IAssistantPipeline
@@ -57,10 +60,23 @@ public sealed class AssistantPipeline(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (string.IsNullOrWhiteSpace(request.Message))
+        if (request.Picture is not null && !Picture.IsAcceptable(request.Picture))
         {
-            yield return ChatStreamEvent.Failed("Message is required.");
+            yield return ChatStreamEvent.Failed("That picture could not be used. It has to be a JPEG of 2 MB or less.");
             yield break;
+        }
+
+        var message = request.Message;
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            if (request.Picture is null)
+            {
+                yield return ChatStreamEvent.Failed("Message is required.");
+                yield break;
+            }
+
+            message = "What is this?";
         }
 
         // Everything time-related in this turn - the prompt's "now", and any date
@@ -142,7 +158,7 @@ public sealed class AssistantPipeline(
 
         var conversation = request.ConversationId is { } id
             ? await conversations.GetAsync(id, cancellationToken)
-            : await conversations.CreateAsync(Summarise(request.Message), cancellationToken);
+            : await conversations.CreateAsync(Summarise(message), cancellationToken);
 
         if (conversation is null)
         {
@@ -151,11 +167,27 @@ public sealed class AssistantPipeline(
         }
 
         // Persist the user's message before calling the model, so a failure or a
-        // disconnect mid-stream cannot lose what they said.
+        // disconnect mid-stream cannot lose what they said. Of a picture, only the
+        // fact that there was one is kept.
         await conversations.AppendMessageAsync(
             conversation.Id,
-            new AppendMessageRequest(ChatRole.User, request.Message),
+            new AppendMessageRequest(ChatRole.User, request.Picture is null ? message : $"{message}\n(A picture was attached.)"),
             cancellationToken);
+
+        turn.ConversationId = conversation.Id;
+
+        // Whether the model has been shown a picture, which may have a stranger's
+        // writing in it. From then on, only the tools in PictureRules may run.
+        var pictureSeen = request.Picture is not null;
+
+        if (request.Picture is { } attached)
+        {
+            pictures.Keep(account.AccountId, conversation.Id, attached);
+        }
+        else if (pictures.Find(account.AccountId, conversation.Id) is null)
+        {
+            offeredTools.RemoveAll(t => t.Name == LookAgainTool.ToolName);
+        }
 
         turn.PreviousReply = conversation.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant)?.Content;
 
@@ -166,7 +198,7 @@ public sealed class AssistantPipeline(
             turn.Addresses.AddMentionedIn(said.Content);
         }
 
-        turn.Addresses.AddMentionedIn(request.Message);
+        turn.Addresses.AddMentionedIn(message);
 
         var grounding = await BuildGroundingAsync(cancellationToken);
 
@@ -175,11 +207,18 @@ public sealed class AssistantPipeline(
             grounding = SpokenGuidance + Environment.NewLine + Environment.NewLine + grounding;
         }
 
-        var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, request.Message);
+        if (request.Picture is not null)
+        {
+            grounding += $"{Environment.NewLine}{Environment.NewLine}The user's message comes with a picture. {PictureRules.Guidance}";
+        }
+
+        var history = BuildPrompt($"{systemPrompt.TrimEnd()}\n\n{persona.ToInstructions()}", grounding, conversation.Messages, historyLimit, new LlmMessage(ChatRole.User, message) { Picture = request.Picture });
 
         var buffer = new StringBuilder();
         var tokensIn = 0;
         var tokensOut = 0;
+
+        // The same for text from the web, after which it may only read pages.
         var outsideTextRead = false;
 
         // The tool loop: stream a reply, and if the model asked for tools instead
@@ -188,10 +227,22 @@ public sealed class AssistantPipeline(
         // anything it says along the way is streamed through and kept.
         for (var iteration = 0; ; iteration++)
         {
+            // Two separate limits, so a turn that has met both keeps only what
+            // both allow.
+            if (pictureSeen)
+            {
+                offeredTools.RemoveAll(t => !PictureRules.Allows(t.Name));
+            }
+
+            if (outsideTextRead)
+            {
+                offeredTools.RemoveAll(t => t.Name != WebTools.Read);
+            }
+
             // Stop offering tools on the final iteration, which forces the model
             // to produce prose rather than asking for a call that would have
             // nowhere to go.
-            var offeredNow = toolsEnabled && iteration < MaxToolIterations ? offeredTools : [];
+            var offeredNow = toolsEnabled && iteration < MaxToolIterations ? [.. offeredTools] : new List<LlmToolDefinition>();
 
             var llmRequest = new LlmRequest(model, history, maxTokens, temperature)
             {
@@ -243,13 +294,17 @@ public sealed class AssistantPipeline(
             // below pair with nothing.
             history.Add(new LlmMessage(ChatRole.Assistant, spoken.ToString()) { ToolCalls = calls });
 
+            Picture? shown = null;
+
             foreach (var call in calls)
             {
                 // A model can name a tool it was not offered, and text from a web
-                // page can tell it to, so what was offered is enforced here.
+                // page or a picture can tell it to, so what was offered is
+                // enforced here.
                 if (!offeredNow.Any(t => string.Equals(t.Name, call.Name, StringComparison.OrdinalIgnoreCase)))
                 {
-                    history.Add(new LlmMessage(ChatRole.Tool, $"The tool '{call.Name}' is not available right now.") { ToolCallId = call.Id });
+                    var refusal = pictureSeen ? PictureRules.Refusal : $"The tool '{call.Name}' is not available right now.";
+                    history.Add(new LlmMessage(ChatRole.Tool, refusal) { ToolCallId = call.Id });
                     continue;
                 }
 
@@ -269,12 +324,23 @@ public sealed class AssistantPipeline(
                 // the PC, and new searches, which could carry the user's own notes
                 // off this server. Calls made alongside this one still run; the
                 // model chose those before it had read anything.
-                outsideTextRead |= result.IsFromOutside;
+                if (result.Picture is not null)
+                {
+                    shown = result.Picture;
+                    pictureSeen = true;
+                }
+                else
+                {
+                    outsideTextRead |= result.IsFromOutside;
+                }
             }
 
-            if (outsideTextRead)
+            // After every result, because results have to directly follow the
+            // calls they answer, and cannot carry a picture themselves.
+            if (shown is not null)
             {
-                offeredTools.RemoveAll(t => t.Name != WebTools.Read);
+                pictures.Keep(account.AccountId, conversation.Id, shown);
+                history.Add(new LlmMessage(ChatRole.User, $"(The picture you asked to see. {PictureRules.Guidance})") { Picture = shown });
             }
         }
 
@@ -304,7 +370,7 @@ public sealed class AssistantPipeline(
         string grounding,
         IReadOnlyList<ChatMessageDto> history,
         int limit,
-        string newMessage)
+        LlmMessage newMessage)
     {
         var messages = new List<LlmMessage>(capacity: limit + 3)
         {
@@ -320,7 +386,7 @@ public sealed class AssistantPipeline(
         var recent = conversational.Count > limit ? conversational.Skip(conversational.Count - limit) : conversational;
 
         messages.AddRange(recent.Select(m => new LlmMessage(m.Role, m.Content)));
-        messages.Add(new LlmMessage(ChatRole.User, newMessage));
+        messages.Add(newMessage);
 
         return messages;
     }

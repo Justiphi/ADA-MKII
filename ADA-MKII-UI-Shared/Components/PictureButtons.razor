@@ -1,0 +1,94 @@
+@using ADA_MKII_Core.Abstractions
+@using ADA_MKII_Core.Contracts
+@inject IPhotoCamera Camera
+
+@* The ways to show ADA something. Nothing is sent from here: the page gets the
+   picture and shows it for the user to check first. *@
+@if (Camera.IsSupported)
+{
+    <button type="button" class="composer-mic" title="Take a photo" aria-label="Take a photo"
+            disabled="@(Disabled || _working)" @onclick="TakeAsync">📷</button>
+}
+
+<label class="composer-mic composer-file @(Disabled || _working ? "disabled" : null)" title="Add a picture">
+    <span aria-hidden="true">🖼</span>
+    @* Rebuilt after each use, or choosing the same picture twice does nothing. *@
+    <InputFile @key="_uses" OnChange="ChooseAsync" accept="image/*" aria-label="Add a picture"
+               disabled="@(Disabled || _working)" />
+</label>
+
+@code {
+    /// <summary>A format the browser cannot decode is never reported; it just goes quiet.</summary>
+    private static readonly TimeSpan DecodeLimit = TimeSpan.FromSeconds(10);
+
+    private const string Unreadable = "That picture could not be read. Try a JPEG or PNG.";
+
+    private bool _working;
+    private int _uses;
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<Picture> OnPicture { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<string> OnProblem { get; set; }
+
+    private Task TakeAsync() => GetAsync(() => Camera.TakeAsync(CancellationToken.None));
+
+    private Task ChooseAsync(InputFileChangeEventArgs args) => GetAsync(async () =>
+    {
+        // Redrawn by the browser as a smaller JPEG. That also turns it the right
+        // way up and leaves behind where and when it was taken.
+        var small = await args.File
+            .RequestImageFileAsync(Picture.MediaType, Picture.MaxEdge, Picture.MaxEdge)
+            .AsTask()
+            .WaitAsync(DecodeLimit);
+
+        await using var stream = small.OpenReadStream(Picture.MaxBytes);
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+
+        return new Picture(copy.ToArray());
+    });
+
+    private async Task GetAsync(Func<Task<Picture?>> source)
+    {
+        _working = true;
+        string? problem = null;
+        Picture? picture = null;
+
+        try
+        {
+            picture = await source();
+
+            if (picture is not null && !Picture.IsAcceptable(picture))
+            {
+                problem = Unreadable;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or IOException or TimeoutException)
+        {
+            problem = Unreadable;
+        }
+        catch (InvalidOperationException ex)
+        {
+            problem = ex.Message;
+        }
+        finally
+        {
+            _working = false;
+            _uses++;
+        }
+
+        if (problem is not null)
+        {
+            await OnProblem.InvokeAsync(problem);
+        }
+        else if (picture is not null)
+        {
+            await OnPicture.InvokeAsync(picture);
+        }
+    }
+}

@@ -1,5 +1,6 @@
 using ADA_MKII_Core.Abstractions;
 using ADA_MKII_Core.Glasses;
+using ADA_MKII_Core.Pictures;
 using ADA_MKII_Core.Speech;
 using ADA_MKII_UI_Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,6 +55,9 @@ public static class AdaSharedUiServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<HandsFreeSession>>()));
         services.AddScoped<HandsFree>();
+
+        // A head that can open the camera itself registers its own.
+        services.TryAddSingleton<IPhotoCamera, NullPhotoCamera>();
 
         // Smart glasses. Heads that can reach a pair register their own IGlasses.
         services.TryAddSingleton<IGlasses, NullGlasses>();

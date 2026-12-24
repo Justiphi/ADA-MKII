@@ -12,6 +12,12 @@ public interface IDesktop
     /// <summary>Presses one of <see cref="ADA_MKII_Core.Contracts.PcMediaKeys"/>.</summary>
     void PressMediaKey(string key);
 
+    /// <summary>
+    /// Pictures the window in use, or the whole monitor it is on, as a JPEG no
+    /// larger than <see cref="ADA_MKII_Core.Contracts.Picture"/> allows.
+    /// </summary>
+    byte[] CaptureScreen(bool windowOnly);
+
     void Lock();
 
     void Sleep();

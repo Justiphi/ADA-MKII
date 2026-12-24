@@ -1,4 +1,4 @@
-using System.ComponentModel;
+using System.Runtime.InteropServices;
 using ADA_MKII_Core.Contracts;
 using ADA_MKII_Core.Pc;
 
@@ -16,6 +16,9 @@ public sealed record CommandOutcome(PcResult Result, Action? Afterwards = null);
 /// </summary>
 public sealed class CommandRunner(CompanionSettingsFile settings, IDesktop desktop)
 {
+    /// <summary>Raised after each picture of the screen, so that it never happens unnoticed.</summary>
+    public event Action? LookedAtScreen;
+
     public CommandOutcome Run(PcCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -37,7 +40,7 @@ public sealed class CommandRunner(CompanionSettingsFile settings, IDesktop deskt
         {
             return Dispatch(command, cancellationToken);
         }
-        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is ExternalException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             // Windows' own wording, such as "The system cannot find the file
             // specified". Useful to the user, and one failure must not end the link.
@@ -65,6 +68,16 @@ public sealed class CommandRunner(CompanionSettingsFile settings, IDesktop deskt
 
             case PcActions.FindFiles:
                 return FindFiles(argument, cancellationToken);
+
+            case PcActions.LookAtScreen:
+                if (!PcScreenAreas.All.Contains(argument))
+                {
+                    return Fail("That is not a part of the screen.");
+                }
+
+                var picture = new Picture(desktop.CaptureScreen(windowOnly: argument == PcScreenAreas.Window));
+                LookedAtScreen?.Invoke();
+                return new CommandOutcome(PcResult.Success("The picture of the screen follows.") with { Picture = picture });
 
             case PcActions.OpenFile:
                 if (!AllowedFiles.TryResolve(settings.Current.Folders, argument, out var path, out var problem))

@@ -151,6 +151,7 @@ All interfaces live in `ADA_MKII_Core.Abstractions`.
 | `IUtteranceSource` | `IAsyncEnumerable<Utterance> ListenAsync(CultureInfo, ct)`: whatever is said nearby, until cancelled | `MicrophoneUtteranceSource` and `RecogniserUtteranceSource` (Core) |
 | `IHandsFreeHost` | `Began()` / `Ended()`, `StartAutomatically`, `DefaultPhrase`; device-local | `AndroidHandsFreeHost` (MAUI), `PassiveHandsFreeHost` (Core) |
 | `IGlasses` | `ConnectAsync`, `ShowAsync(GlassesScreen)`, `CaptureAsync`; state, battery | `RokidGlasses` (MAUI, Android), `NullGlasses` (Core) |
+| `IPhotoCamera` | `TakeAsync(ct)`: null when the user backs out | `AndroidPhotoCamera` (MAUI, Android), `NullPhotoCamera` (Core) |
 | `IPcControl` | Status, waiting approvals, `DecideAsync(id, approve, ct)`. **No way to issue a command** | `PcControlService` (Core, server-side), `HttpPcControl` (Core) |
 
 **Critical design note:** `IConversationStore`, `ISettingsStore` **and `IAssistantPipeline`** each have a server-side implementation and an HTTP client-side one. That symmetry is what lets `UI-Shared` be byte-identical across every head: the UI depends only on the abstraction and never learns whether orchestration happens in-process or across the network.
@@ -351,7 +352,7 @@ The companion dials out and holds an SSE stream open (`POST /api/pc/connect`), s
 
 1. **A closed list of actions** (`PcActions`). There is no "run a command" action and there must not be one: the model reads untrusted text, so anything it can call, a hostile web page or note can try to call.
 2. **The PC has the last word.** Allowed apps, folders and permissions live in a file on that PC and are edited only there. The server sees app names and permissions, never paths to programs, and cannot change any of it. `CommandRunner` re-checks everything the server already checked.
-3. **Risky actions ask every time** (`PcActions.AlwaysAsks`): opening a file or a website, sleep, restart, shut down. Neither side's settings can lower that to "allow". An unrecognised action counts as risky. Websites are on the list because an address chosen by the model can carry private text to whoever owns it.
+3. **Risky actions ask every time** (`PcActions.AlwaysAsks`): opening a file or a website, sleep, restart, shut down. Neither side's settings can lower that to "allow". Looking at the screen is not one of them, but it is the one action that is **off** until the PC's owner turns it on. An unrecognised action counts as risky. Websites are on the list because an address chosen by the model can carry private text to whoever owns it.
 4. **Only a person can approve.** A risky tool call queues a request and returns at once, telling the model it has not happened. Approval is a separate authenticated request from the app. No tool can reach `IPcControl.DecideAsync`; do not add one, and do not let a spoken "yes" reach it by way of the model.
 5. **The prompt is written by the server** from the exact action and argument that will be sent, so the model cannot describe one thing and do another.
 6. **Claim before acting.** The companion asks whether a command is still wanted immediately before running it, and unclaimed commands are withdrawn after 8 seconds. Otherwise a shutdown sent to a sleeping PC would wait in a network buffer and hit whoever woke it. The claim is also what makes a revoked token take effect on an open stream.
@@ -368,7 +369,7 @@ Setup is in `deploy/PC-COMPANION.md`.
 
 **Web text is written by strangers, and some of it is written to hijack assistants. The rules, which any change here must keep:**
 
-1. **Once outside text is read, every other tool is gone for the rest of the turn.** A tool returning such text sets `ToolResult.IsFromOutside`, and `AssistantPipeline` then offers only `read_web_page`. Searching goes too, because a query could carry the user's memories off the server. **Any new tool that returns text from outside must set that flag.** Telling the model to ignore instructions is a courtesy, not the protection.
+1. **Once outside text is read, every other tool is gone for the rest of the turn.** A tool returning such text sets `ToolResult.IsFromOutside`, and `AssistantPipeline` then offers only `read_web_page`. Searching goes too, because a query could carry the user's memories off the server. A picture has its own, wider list, `PictureRules`, and a turn with both keeps only what both allow. **Any new tool that returns text from outside must set that flag.** Telling the model to ignore instructions is a courtesy, not the protection.
 2. **The pipeline runs only tools it offered in that step.** A model can name others.
 3. **The model cannot compose an address.** `KnownAddresses` holds those in the user's own messages and those a search returned this turn; anything else is refused, and the stored form is what gets opened. ADA's earlier replies do not count, nor do links inside a page.
 4. **`PublicInternet` checks the address at the moment of connecting**, on every redirect. It refuses home, loopback, link-local and Tailscale ranges, and all IPv6, because a device at home has an IPv6 address that looks public. Never fetch a page with any other handler. SearXNG's address is exempt because only the operator sets it.
@@ -376,6 +377,18 @@ Setup is in `deploy/PC-COMPANION.md`.
 6. **Replies are shown as plain text.** Rendering markdown would let a hijacked reply load an image whose address carries private data.
 
 What is left: a page can still make ADA say something false, which is why sources are on screen. The next message starts with every tool again, and ADA's own earlier reply is in front of the model then, but the web text is not.
+
+## Pictures
+
+A chat message can carry one `Picture`: a photo, or the PC's screen by way of `pc_look_at_screen`.
+
+- **Always a JPEG, 1600 pixels at most on its longest side, shrunk by whichever device took it.** The web page and the Android camera also drop the photo's metadata, which includes where it was taken. The server checks size and format, and nothing else can enter: `PcControlService` strips a picture from any other PC action.
+- **Never stored.** The conversation records only that there was one. `RecentPictures` keeps the last picture per account in memory for ten minutes, and the `look_again` tool fetches it. Do not send it with every later message instead: each time is billed.
+- **A picture is a stranger's text.** Once a turn contains one, only the tools in `PictureRules` are offered and any other call is refused, whatever the model asks for. It is a list of what is allowed, so a new tool is withheld until it is added. `remember` must stay off it: a planted memory would be repeated to the model on every later turn. `ToolResult.IsFromOutside` is the flag; any tool that returns outside text sets it.
+- **"Ask" for the screen means the user sees the picture first.** Approving puts it in the chat box through `PcApprovals.TakePicture`, and nothing goes to the provider until they press Send.
+- **There is no reliable way to ask a service whether a model can see.** `OpenAiLlmProvider` recognises the refusal afterwards and throws `PictureRefusedException`, whose message is shown to the user. A backend that silently drops the picture cannot be detected, so the prompt tells the model to say when it sees none.
+- On Android the web view's file chooser offers existing files only, which is why taking a photo needs `IPhotoCamera`.
+- Photos from the glasses are not connected yet.
 
 ## Solution hygiene
 
@@ -449,6 +462,8 @@ Critical path is **0 → 1 → 2 → 3 → 4**. Voice, Android and Discord are l
 17. **PC companion — built, never run on real Windows.** `ADA-MKII-Companion` plus the server, tools, settings switch and approval prompts described under "PC control". The rules, the link and its failure cases were tested against the running server, and the shared UI in a browser. The real program was run under Wine 9: sign-in, encrypted token, permissions window, opening an app, finding a file and opening it after approval all worked. **Unproven, because Wine lacks them or cannot show them:** the installed-app list, lock, sleep, restart, shutdown, media keys reaching a player, folders kept in OneDrive, and starting with Windows. No real model has called the `pc_*` tools either.
 
 18. **Web answers: COMPLETE, not yet used with a real search key or a real model.** See "Web answers" above. The whole path was run against the real server with a stand-in SearXNG and a stand-in model that obeyed a hostile page; every order was refused. The `Test` workflow reads one real page.
+
+19. **Pictures: built, never run on a real phone, real Windows or with a real model.** Described under "Pictures". Tested against the running server with a stand-in AI service, the shared UI in a browser, and the real companion under Wine, which pictured both a window and the whole screen. **Unproven:** the Android camera, Windows with several monitors or display scaling, a locked PC, the notification that a picture was taken, and how well any real model reads one.
 
 ## Risks and standing rules
 
